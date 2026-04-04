@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/paulo5/astro-notifier/internal/api"
+	"github.com/paulo5/astro-notifier/internal/artemis"
 	"github.com/paulo5/astro-notifier/internal/config"
 	"github.com/paulo5/astro-notifier/internal/models"
 	"github.com/paulo5/astro-notifier/internal/notifier"
@@ -22,6 +23,7 @@ type Scheduler struct {
 	sun      *api.SunClient
 	neo      *api.NEOClient
 	meteor   *api.MeteorShowerClient
+	artemis  *artemis.EventEngine
 	notifier *notifier.Notifier
 	stopCh   chan struct{}
 }
@@ -34,6 +36,7 @@ func New(cfg config.Config) *Scheduler {
 		sun:      api.NewSunClient(),
 		neo:      api.NewNEOClient(),
 		meteor:   api.NewMeteorShowerClient(),
+		artemis:  artemis.NewEventEngine(),
 		notifier: notifier.New(),
 		stopCh:   make(chan struct{}),
 	}
@@ -69,9 +72,9 @@ func (s *Scheduler) Stop() {
 // poll fetches all data sources concurrently and delivers notifications.
 func (s *Scheduler) poll() {
 	var wg sync.WaitGroup
-	notifications := make(chan models.Notification, 4)
+	notifications := make(chan models.Notification, 8) // extra capacity for Artemis events
 
-	wg.Add(4)
+	wg.Add(5)
 
 	// Fetch ISS position concurrently.
 	go func() {
@@ -200,6 +203,19 @@ func (s *Scheduler) poll() {
 			Title:   "Meteor Shower Status",
 			Source:  "IMO Annual Meteor Shower Calendar",
 			Message: msg,
+		}
+	}()
+
+	// Fetch Artemis II mission data (telemetry + blog events).
+	go func() {
+		defer wg.Done()
+		notes, err := s.artemis.Poll()
+		if err != nil {
+			log.Printf("Artemis II fetch error: %v", err)
+			return
+		}
+		for _, n := range notes {
+			notifications <- n
 		}
 	}()
 
