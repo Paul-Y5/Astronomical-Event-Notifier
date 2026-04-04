@@ -18,7 +18,16 @@ func main() {
 	fmt.Println()
 
 	cfg := config.Default()
-	log.Printf("Using coordinates: %.4f, %.4f", cfg.DefaultLatitude, cfg.DefaultLongitude)
+
+	// Detect location dynamically via IP geolocation.
+	if err := config.DetectLocation(&cfg); err != nil {
+		log.Printf("Geolocation failed, using defaults: %v", err)
+	} else {
+		log.Printf("Location detected: %s, %s", cfg.City, cfg.Country)
+	}
+
+	log.Printf("Coordinates: %.4f, %.4f | Timezone: %s",
+		cfg.DefaultLatitude, cfg.DefaultLongitude, cfg.Timezone)
 
 	sched := scheduler.New(cfg)
 

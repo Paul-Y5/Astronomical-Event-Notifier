@@ -17,6 +17,7 @@ import (
 )
 
 // Scheduler orchestrates periodic data fetching and notification delivery.
+// Each data source has its own poll interval.
 type Scheduler struct {
 	cfg      config.Config
 	iss      *api.ISSClient
@@ -25,11 +26,25 @@ type Scheduler struct {
 	meteor   *api.MeteorShowerClient
 	artemis  *artemis.EventEngine
 	notifier *notifier.Notifier
+	loc      *time.Location
 	stopCh   chan struct{}
+
+	// Last fetch timestamps per source.
+	lastISS     time.Time
+	lastSun     time.Time
+	lastNEO     time.Time
+	lastMeteor  time.Time
+	lastArtemis time.Time
 }
 
 // New creates a Scheduler with the given configuration.
 func New(cfg config.Config) *Scheduler {
+	loc, err := time.LoadLocation(cfg.Timezone)
+	if err != nil {
+		log.Printf("Timezone %q not found, using Local", cfg.Timezone)
+		loc = time.Local
+	}
+
 	return &Scheduler{
 		cfg:      cfg,
 		iss:      api.NewISSClient(),
@@ -38,25 +53,28 @@ func New(cfg config.Config) *Scheduler {
 		meteor:   api.NewMeteorShowerClient(),
 		artemis:  artemis.NewEventEngine(),
 		notifier: notifier.New(),
+		loc:      loc,
 		stopCh:   make(chan struct{}),
 	}
 }
 
-// Start begins the periodic polling loop. It blocks until Stop is called
-// or the stop channel is closed.
+// Start begins the periodic polling loop.
 func (s *Scheduler) Start() {
-	log.Printf("Scheduler started — polling every %s", s.cfg.PollInterval)
+	log.Printf("Scheduler started — tick every %s", s.cfg.TickInterval)
+	log.Printf("  ISS: every %s | Sun: every %s | NEO: every %s | Meteor: every %s | Artemis: every %s",
+		s.cfg.ISSInterval, s.cfg.SunInterval, s.cfg.NEOInterval,
+		s.cfg.MeteorInterval, s.cfg.ArtemisInterval)
 
-	// Run once immediately, then on each tick.
-	s.poll()
+	// Run all sources once immediately.
+	s.pollAll()
 
-	ticker := time.NewTicker(s.cfg.PollInterval)
+	ticker := time.NewTicker(s.cfg.TickInterval)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ticker.C:
-			s.poll()
+			s.pollDue()
 		case <-s.stopCh:
 			log.Println("Scheduler stopped")
 			return
@@ -69,182 +87,222 @@ func (s *Scheduler) Stop() {
 	close(s.stopCh)
 }
 
-// poll fetches all data sources concurrently and delivers notifications.
-func (s *Scheduler) poll() {
+// pollAll runs every source (used on startup).
+func (s *Scheduler) pollAll() {
+	now := time.Now()
+	s.lastISS = now
+	s.lastSun = now
+	s.lastNEO = now
+	s.lastMeteor = now
+	s.lastArtemis = now
+
 	var wg sync.WaitGroup
-	notifications := make(chan models.Notification, 8) // extra capacity for Artemis events
-
+	notifications := make(chan models.Notification, 10)
 	wg.Add(5)
-
-	// Fetch ISS position concurrently.
-	go func() {
-		defer wg.Done()
-		data, err := s.iss.FetchPosition()
-		if err != nil {
-			log.Printf("ISS fetch error: %v", err)
-			return
-		}
-
-		issLat, _ := strconv.ParseFloat(data.Position.Latitude, 64)
-		issLng, _ := strconv.ParseFloat(data.Position.Longitude, 64)
-		dist := haversineKM(s.cfg.DefaultLatitude, s.cfg.DefaultLongitude, issLat, issLng)
-
-		proximity := fmt.Sprintf("%.0f km from you", dist)
-		if dist < 500 {
-			proximity += " — OVERHEAD NOW! Look up!"
-		} else if dist < 2000 {
-			proximity += " — nearby, may be visible!"
-		}
-
-		// Estimate next pass: ISS orbits at ~7.66 km/s (~27600 km/h), period ~92 min.
-		// Rough ETA based on current distance.
-		etaMin := dist / (7.66 * 60) // distance / (km/s * 60s)
-		var passNote string
-		if dist < 2000 {
-			passNote = "Passing your area now!"
-		} else if etaMin < 92 {
-			passNote = fmt.Sprintf("Could be near your area in ~%.0f min (next orbit)", etaMin)
-		} else {
-			passNote = "Not near your area this orbit"
-		}
-
-		notifications <- models.Notification{
-			Title:  "ISS Position Update",
-			Source: "Open Notify API",
-			Message: fmt.Sprintf(
-				"Lat: %s | Lng: %s | %s | %s",
-				data.Position.Latitude, data.Position.Longitude,
-				proximity, passNote,
-			),
-		}
-	}()
-
-	// Fetch sunrise/sunset concurrently.
-	go func() {
-		defer wg.Done()
-		data, err := s.sun.FetchSunTimes(s.cfg.DefaultLatitude, s.cfg.DefaultLongitude)
-		if err != nil {
-			log.Printf("Sun times fetch error: %v", err)
-			return
-		}
-		sunrise := formatTime(data.Results.Sunrise)
-		sunset := formatTime(data.Results.Sunset)
-		dayLen := formatDuration(data.Results.DayLength)
-
-		notifications <- models.Notification{
-			Title:  "Sunrise & Sunset Times",
-			Source: "Sunrise-Sunset API",
-			Message: fmt.Sprintf(
-				"Sunrise: %s | Sunset: %s | Day length: %s",
-				sunrise, sunset, dayLen,
-			),
-		}
-	}()
-
-	// Fetch near-earth asteroids concurrently.
-	go func() {
-		defer wg.Done()
-		objects, err := s.neo.FetchClosestApproaches()
-		if err != nil {
-			log.Printf("NEO fetch error: %v", err)
-			return
-		}
-		if len(objects) == 0 {
-			notifications <- models.Notification{
-				Title:   "Near-Earth Asteroids",
-				Source:  "NASA NEO API",
-				Message: "No close approaches today.",
-			}
-			return
-		}
-		parts := make([]string, len(objects))
-		for i, o := range objects {
-			hazard := ""
-			if o.Hazardous {
-				hazard = " [HAZARDOUS]"
-			}
-			parts[i] = fmt.Sprintf("%s%s — %.0f-%.0fm dia, %s km away, %s km/h",
-				o.Name, hazard, o.DiameterMinM, o.DiameterMaxM, o.MissDistKM, o.Velocity)
-		}
-		notifications <- models.Notification{
-			Title:   "Near-Earth Asteroids",
-			Source:  "NASA NEO API",
-			Message: joinStrings(parts),
-		}
-	}()
-
-	// Fetch meteor shower status concurrently.
-	go func() {
-		defer wg.Done()
-		status, err := s.meteor.FetchStatus(s.cfg.DefaultLatitude)
-		if err != nil {
-			log.Printf("Meteor shower fetch error: %v", err)
-			return
-		}
-
-		var msg string
-		if len(status.Active) > 0 {
-			names := make([]string, len(status.Active))
-			for i, sh := range status.Active {
-				names[i] = fmt.Sprintf("%s (ZHR ~%d, peak %s)", sh.Name, sh.ZHR, sh.Peak)
-			}
-			msg = fmt.Sprintf("Active: %s", joinStrings(names))
-		} else {
-			msg = "No active showers right now."
-		}
-		if status.Upcoming != nil {
-			note := api.HemisphereNote(*status.Upcoming, s.cfg.DefaultLatitude)
-			msg += fmt.Sprintf(" | Next: %s on %s (%d days away, ZHR ~%d, %s)",
-				status.Upcoming.Name, status.Upcoming.Peak,
-				status.DaysAway, status.Upcoming.ZHR, note)
-		}
-
-		notifications <- models.Notification{
-			Title:   "Meteor Shower Status",
-			Source:  "IMO Annual Meteor Shower Calendar",
-			Message: msg,
-		}
-	}()
-
-	// Fetch Artemis II mission data (telemetry + blog events).
-	go func() {
-		defer wg.Done()
-		notes, err := s.artemis.Poll()
-		if err != nil {
-			log.Printf("Artemis II fetch error: %v", err)
-			return
-		}
-		for _, n := range notes {
-			notifications <- n
-		}
-	}()
-
-	// Close the channel once all goroutines finish.
-	go func() {
-		wg.Wait()
-		close(notifications)
-	}()
-
-	// Deliver all collected notifications.
+	go func() { defer wg.Done(); s.fetchISS(notifications) }()
+	go func() { defer wg.Done(); s.fetchSun(notifications) }()
+	go func() { defer wg.Done(); s.fetchNEO(notifications) }()
+	go func() { defer wg.Done(); s.fetchMeteor(notifications) }()
+	go func() { defer wg.Done(); s.fetchArtemis(notifications) }()
+	go func() { wg.Wait(); close(notifications) }()
 	for n := range notifications {
 		s.notifier.Send(n)
 	}
 }
 
+// pollDue runs only the sources whose interval has elapsed.
+func (s *Scheduler) pollDue() {
+	now := time.Now()
+
+	type fetchFunc func(chan<- models.Notification)
+	var tasks []fetchFunc
+
+	if now.Sub(s.lastISS) >= s.cfg.ISSInterval {
+		s.lastISS = now
+		tasks = append(tasks, s.fetchISS)
+	}
+	if now.Sub(s.lastSun) >= s.cfg.SunInterval {
+		s.lastSun = now
+		tasks = append(tasks, s.fetchSun)
+	}
+	if now.Sub(s.lastNEO) >= s.cfg.NEOInterval {
+		s.lastNEO = now
+		tasks = append(tasks, s.fetchNEO)
+	}
+	if now.Sub(s.lastMeteor) >= s.cfg.MeteorInterval {
+		s.lastMeteor = now
+		tasks = append(tasks, s.fetchMeteor)
+	}
+	if now.Sub(s.lastArtemis) >= s.cfg.ArtemisInterval {
+		s.lastArtemis = now
+		tasks = append(tasks, s.fetchArtemis)
+	}
+
+	if len(tasks) == 0 {
+		return
+	}
+
+	var wg sync.WaitGroup
+	notifications := make(chan models.Notification, 10)
+	wg.Add(len(tasks))
+	for _, fn := range tasks {
+		go func(f fetchFunc) {
+			defer wg.Done()
+			f(notifications)
+		}(fn)
+	}
+	go func() { wg.Wait(); close(notifications) }()
+	for n := range notifications {
+		s.notifier.Send(n)
+	}
+}
+
+// --- Individual fetch functions ---
+
+func (s *Scheduler) fetchISS(ch chan<- models.Notification) {
+	data, err := s.iss.FetchPosition()
+	if err != nil {
+		log.Printf("ISS fetch error: %v", err)
+		return
+	}
+
+	issLat, _ := strconv.ParseFloat(data.Position.Latitude, 64)
+	issLng, _ := strconv.ParseFloat(data.Position.Longitude, 64)
+	dist := haversineKM(s.cfg.DefaultLatitude, s.cfg.DefaultLongitude, issLat, issLng)
+
+	proximity := fmt.Sprintf("%.0f km from you", dist)
+	if dist < 500 {
+		proximity += " — OVERHEAD NOW! Look up!"
+	} else if dist < 2000 {
+		proximity += " — nearby, may be visible!"
+	}
+
+	// ISS orbits at ~7.66 km/s, period ~92 min.
+	etaMin := dist / (7.66 * 60)
+	var passNote string
+	if dist < 2000 {
+		passNote = "Passing your area now!"
+	} else if etaMin < 92 {
+		passNote = fmt.Sprintf("Could be near your area in ~%.0f min (next orbit)", etaMin)
+	} else {
+		passNote = "Not near your area this orbit"
+	}
+
+	ch <- models.Notification{
+		Title:  "ISS Position Update",
+		Source: "Open Notify API (every 5 min)",
+		Message: fmt.Sprintf("Lat: %s | Lng: %s | %s | %s",
+			data.Position.Latitude, data.Position.Longitude,
+			proximity, passNote),
+	}
+}
+
+func (s *Scheduler) fetchSun(ch chan<- models.Notification) {
+	data, err := s.sun.FetchSunTimes(s.cfg.DefaultLatitude, s.cfg.DefaultLongitude)
+	if err != nil {
+		log.Printf("Sun times fetch error: %v", err)
+		return
+	}
+
+	sunrise := formatTime(data.Results.Sunrise, s.loc)
+	sunset := formatTime(data.Results.Sunset, s.loc)
+	dayLen := formatDuration(data.Results.DayLength)
+	localNow := time.Now().In(s.loc).Format("15:04 (MST)")
+
+	ch <- models.Notification{
+		Title:  "Sunrise & Sunset Times",
+		Source: "Sunrise-Sunset API (daily)",
+		Message: fmt.Sprintf("Local time: %s | Sunrise: %s | Sunset: %s | Day length: %s",
+			localNow, sunrise, sunset, dayLen),
+	}
+}
+
+func (s *Scheduler) fetchNEO(ch chan<- models.Notification) {
+	objects, err := s.neo.FetchClosestApproaches()
+	if err != nil {
+		log.Printf("NEO fetch error: %v", err)
+		return
+	}
+	if len(objects) == 0 {
+		ch <- models.Notification{
+			Title:   "Near-Earth Asteroids",
+			Source:  "NASA NEO API (every 12h)",
+			Message: "No close approaches today.",
+		}
+		return
+	}
+	parts := make([]string, len(objects))
+	for i, o := range objects {
+		hazard := ""
+		if o.Hazardous {
+			hazard = " [HAZARDOUS]"
+		}
+		parts[i] = fmt.Sprintf("%s%s — %.0f-%.0fm dia, %s km away, %s km/h",
+			o.Name, hazard, o.DiameterMinM, o.DiameterMaxM, o.MissDistKM, o.Velocity)
+	}
+	ch <- models.Notification{
+		Title:   "Near-Earth Asteroids",
+		Source:  "NASA NEO API (every 12h)",
+		Message: joinStrings(parts),
+	}
+}
+
+func (s *Scheduler) fetchMeteor(ch chan<- models.Notification) {
+	status, err := s.meteor.FetchStatus(s.cfg.DefaultLatitude)
+	if err != nil {
+		log.Printf("Meteor shower fetch error: %v", err)
+		return
+	}
+
+	var msg string
+	if len(status.Active) > 0 {
+		names := make([]string, len(status.Active))
+		for i, sh := range status.Active {
+			names[i] = fmt.Sprintf("%s (ZHR ~%d, peak %s)", sh.Name, sh.ZHR, sh.Peak)
+		}
+		msg = fmt.Sprintf("Active: %s", joinStrings(names))
+	} else {
+		msg = "No active showers right now."
+	}
+	if status.Upcoming != nil {
+		note := api.HemisphereNote(*status.Upcoming, s.cfg.DefaultLatitude)
+		msg += fmt.Sprintf(" | Next: %s on %s (%d days away, ZHR ~%d, %s)",
+			status.Upcoming.Name, status.Upcoming.Peak,
+			status.DaysAway, status.Upcoming.ZHR, note)
+	}
+
+	ch <- models.Notification{
+		Title:   "Meteor Shower Status",
+		Source:  "IMO Calendar (daily)",
+		Message: msg,
+	}
+}
+
+func (s *Scheduler) fetchArtemis(ch chan<- models.Notification) {
+	notes, err := s.artemis.Poll()
+	if err != nil {
+		log.Printf("Artemis II fetch error: %v", err)
+		return
+	}
+	for _, n := range notes {
+		ch <- n
+	}
+}
+
+// --- Helpers ---
+
 func joinStrings(ss []string) string {
 	return strings.Join(ss, "; ")
 }
 
-// formatTime parses an ISO 8601 timestamp and returns "15:04" in the local timezone.
-func formatTime(iso string) string {
+func formatTime(iso string, loc *time.Location) string {
 	t, err := time.Parse(time.RFC3339, iso)
 	if err != nil {
 		return iso
 	}
-	return t.Local().Format("15:04")
+	return t.In(loc).Format("15:04")
 }
 
-// formatDuration converts seconds into "Xh Ym" format.
 func formatDuration(seconds float64) string {
 	d := time.Duration(seconds) * time.Second
 	h := int(d.Hours())
@@ -252,9 +310,8 @@ func formatDuration(seconds float64) string {
 	return fmt.Sprintf("%dh %dm", h, m)
 }
 
-// haversineKM returns the great-circle distance in km between two coordinates.
 func haversineKM(lat1, lon1, lat2, lon2 float64) float64 {
-	const R = 6371.0 // Earth radius in km
+	const R = 6371.0
 	dLat := (lat2 - lat1) * math.Pi / 180
 	dLon := (lon2 - lon1) * math.Pi / 180
 	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
