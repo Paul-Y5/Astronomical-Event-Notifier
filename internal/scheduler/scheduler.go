@@ -3,6 +3,8 @@ package scheduler
 import (
 	"fmt"
 	"log"
+	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +18,9 @@ import (
 // Scheduler orchestrates periodic data fetching and notification delivery.
 type Scheduler struct {
 	cfg      config.Config
+	iss      *api.ISSClient
 	sun      *api.SunClient
+	neo      *api.NEOClient
 	meteor   *api.MeteorShowerClient
 	notifier *notifier.Notifier
 	stopCh   chan struct{}
@@ -26,7 +30,9 @@ type Scheduler struct {
 func New(cfg config.Config) *Scheduler {
 	return &Scheduler{
 		cfg:      cfg,
+		iss:      api.NewISSClient(),
 		sun:      api.NewSunClient(),
+		neo:      api.NewNEOClient(),
 		meteor:   api.NewMeteorShowerClient(),
 		notifier: notifier.New(),
 		stopCh:   make(chan struct{}),
@@ -63,9 +69,52 @@ func (s *Scheduler) Stop() {
 // poll fetches all data sources concurrently and delivers notifications.
 func (s *Scheduler) poll() {
 	var wg sync.WaitGroup
-	notifications := make(chan models.Notification, 2)
+	notifications := make(chan models.Notification, 4)
 
-	wg.Add(2)
+	wg.Add(4)
+
+	// Fetch ISS position concurrently.
+	go func() {
+		defer wg.Done()
+		data, err := s.iss.FetchPosition()
+		if err != nil {
+			log.Printf("ISS fetch error: %v", err)
+			return
+		}
+
+		issLat, _ := strconv.ParseFloat(data.Position.Latitude, 64)
+		issLng, _ := strconv.ParseFloat(data.Position.Longitude, 64)
+		dist := haversineKM(s.cfg.DefaultLatitude, s.cfg.DefaultLongitude, issLat, issLng)
+
+		proximity := fmt.Sprintf("%.0f km from you", dist)
+		if dist < 500 {
+			proximity += " — OVERHEAD NOW! Look up!"
+		} else if dist < 2000 {
+			proximity += " — nearby, may be visible!"
+		}
+
+		// Estimate next pass: ISS orbits at ~7.66 km/s (~27600 km/h), period ~92 min.
+		// Rough ETA based on current distance.
+		etaMin := dist / (7.66 * 60) // distance / (km/s * 60s)
+		var passNote string
+		if dist < 2000 {
+			passNote = "Passing your area now!"
+		} else if etaMin < 92 {
+			passNote = fmt.Sprintf("Could be near your area in ~%.0f min (next orbit)", etaMin)
+		} else {
+			passNote = "Not near your area this orbit"
+		}
+
+		notifications <- models.Notification{
+			Title:  "ISS Position Update",
+			Source: "Open Notify API",
+			Message: fmt.Sprintf(
+				"Lat: %s | Lng: %s | %s | %s",
+				data.Position.Latitude, data.Position.Longitude,
+				proximity, passNote,
+			),
+		}
+	}()
 
 	// Fetch sunrise/sunset concurrently.
 	go func() {
@@ -86,6 +135,38 @@ func (s *Scheduler) poll() {
 				"Sunrise: %s | Sunset: %s | Day length: %s",
 				sunrise, sunset, dayLen,
 			),
+		}
+	}()
+
+	// Fetch near-earth asteroids concurrently.
+	go func() {
+		defer wg.Done()
+		objects, err := s.neo.FetchClosestApproaches()
+		if err != nil {
+			log.Printf("NEO fetch error: %v", err)
+			return
+		}
+		if len(objects) == 0 {
+			notifications <- models.Notification{
+				Title:   "Near-Earth Asteroids",
+				Source:  "NASA NEO API",
+				Message: "No close approaches today.",
+			}
+			return
+		}
+		parts := make([]string, len(objects))
+		for i, o := range objects {
+			hazard := ""
+			if o.Hazardous {
+				hazard = " [HAZARDOUS]"
+			}
+			parts[i] = fmt.Sprintf("%s%s — %.0f-%.0fm dia, %s km away, %s km/h",
+				o.Name, hazard, o.DiameterMinM, o.DiameterMaxM, o.MissDistKM, o.Velocity)
+		}
+		notifications <- models.Notification{
+			Title:   "Near-Earth Asteroids",
+			Source:  "NASA NEO API",
+			Message: joinStrings(parts),
 		}
 	}()
 
@@ -153,4 +234,15 @@ func formatDuration(seconds float64) string {
 	h := int(d.Hours())
 	m := int(d.Minutes()) % 60
 	return fmt.Sprintf("%dh %dm", h, m)
+}
+
+// haversineKM returns the great-circle distance in km between two coordinates.
+func haversineKM(lat1, lon1, lat2, lon2 float64) float64 {
+	const R = 6371.0 // Earth radius in km
+	dLat := (lat2 - lat1) * math.Pi / 180
+	dLon := (lon2 - lon1) * math.Pi / 180
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
+		math.Cos(lat1*math.Pi/180)*math.Cos(lat2*math.Pi/180)*
+			math.Sin(dLon/2)*math.Sin(dLon/2)
+	return R * 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 }
