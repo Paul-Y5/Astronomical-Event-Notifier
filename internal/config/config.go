@@ -24,19 +24,23 @@ type Config struct {
 	// City and Country detected from geolocation.
 	City    string
 	Country string
+
+	// DatabasePath is where the SQLite event store lives.
+	DatabasePath string
 }
 
 // Default returns a Config with sensible default values.
 func Default() Config {
 	return Config{
-		TickInterval:    1 * time.Minute,
-		ISSInterval:     5 * time.Minute,
-		SunInterval:     24 * time.Hour,
-		NEOInterval:     12 * time.Hour,
-		MeteorInterval:  24 * time.Hour,
-		ArtemisInterval: 10 * time.Minute,
-		DefaultLatitude:  41.1579,          // Porto, Portugal
+		TickInterval:     1 * time.Minute,
+		ISSInterval:      5 * time.Minute,
+		SunInterval:      24 * time.Hour,
+		NEOInterval:      12 * time.Hour,
+		MeteorInterval:   24 * time.Hour,
+		ArtemisInterval:  10 * time.Minute,
+		DefaultLatitude:  41.1579, // Porto, Portugal
 		DefaultLongitude: -8.6291,
 		Timezone:         "Europe/Lisbon",
+		DatabasePath:     "astro-events.db",
 	}
 }
