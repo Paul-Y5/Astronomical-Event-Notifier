@@ -53,9 +53,9 @@ type NEOFeedResponse struct {
 
 // NEORawObject represents a single asteroid from the API response.
 type NEORawObject struct {
-	Name          string `json:"name"`
-	Hazardous     bool   `json:"is_potentially_hazardous_asteroid"`
-	Diameter      struct {
+	Name      string `json:"name"`
+	Hazardous bool   `json:"is_potentially_hazardous_asteroid"`
+	Diameter  struct {
 		Meters struct {
 			Min float64 `json:"estimated_diameter_min"`
 			Max float64 `json:"estimated_diameter_max"`

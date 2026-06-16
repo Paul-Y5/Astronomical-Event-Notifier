@@ -11,14 +11,14 @@ const geoIPURL = "http://ip-api.com/json/?fields=status,message,lat,lon,timezone
 
 // GeoIPResponse is the JSON returned by ip-api.com.
 type GeoIPResponse struct {
-	Status     string  `json:"status"`
-	Message    string  `json:"message"`
-	Lat        float64 `json:"lat"`
-	Lon        float64 `json:"lon"`
-	Timezone   string  `json:"timezone"`
-	City       string  `json:"city"`
-	Region     string  `json:"regionName"`
-	Country    string  `json:"country"`
+	Status   string  `json:"status"`
+	Message  string  `json:"message"`
+	Lat      float64 `json:"lat"`
+	Lon      float64 `json:"lon"`
+	Timezone string  `json:"timezone"`
+	City     string  `json:"city"`
+	Region   string  `json:"regionName"`
+	Country  string  `json:"country"`
 }
 
 // DetectLocation queries ip-api.com to determine the device's location.
