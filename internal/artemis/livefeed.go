@@ -13,7 +13,7 @@ const nasaBlogFeedURL = "https://www.nasa.gov/blogs/artemis/feed/"
 
 // RSS feed XML structure.
 type rssFeed struct {
-	XMLName xml.Name  `xml:"rss"`
+	XMLName xml.Name   `xml:"rss"`
 	Channel rssChannel `xml:"channel"`
 }
 

@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"math"
@@ -13,21 +14,28 @@ import (
 	"github.com/paulo5/astro-notifier/internal/artemis"
 	"github.com/paulo5/astro-notifier/internal/config"
 	"github.com/paulo5/astro-notifier/internal/models"
-	"github.com/paulo5/astro-notifier/internal/notifier"
+	"github.com/paulo5/astro-notifier/internal/platform/bus"
+	"github.com/paulo5/astro-notifier/internal/platform/clock"
 )
 
-// Scheduler orchestrates periodic data fetching and notification delivery.
-// Each data source has its own poll interval.
+// Scheduler orchestrates periodic data fetching and publishes results to the
+// event bus. Each data source has its own poll interval. The scheduler no
+// longer knows how notifications are delivered — consumers subscribe to the
+// bus for that.
 type Scheduler struct {
-	cfg      config.Config
-	iss      *api.ISSClient
-	sun      *api.SunClient
-	neo      *api.NEOClient
-	meteor   *api.MeteorShowerClient
-	artemis  *artemis.EventEngine
-	notifier *notifier.Notifier
-	loc      *time.Location
-	stopCh   chan struct{}
+	cfg     config.Config
+	iss     *api.ISSClient
+	sun     *api.SunClient
+	neo     *api.NEOClient
+	meteor  *api.MeteorShowerClient
+	artemis *artemis.EventEngine
+	bus     bus.Bus
+	clock   clock.Clock
+	loc     *time.Location
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	stopCh chan struct{}
 
 	// Last fetch timestamps per source.
 	lastISS     time.Time
@@ -37,24 +45,31 @@ type Scheduler struct {
 	lastArtemis time.Time
 }
 
-// New creates a Scheduler with the given configuration.
-func New(cfg config.Config) *Scheduler {
+// New creates a Scheduler with the given configuration, publishing to b and
+// reading time from clk. Passing the bus and clock in (rather than
+// constructing them) keeps the scheduler testable and free of delivery
+// concerns.
+func New(cfg config.Config, b bus.Bus, clk clock.Clock) *Scheduler {
 	loc, err := time.LoadLocation(cfg.Timezone)
 	if err != nil {
 		log.Printf("Timezone %q not found, using Local", cfg.Timezone)
 		loc = time.Local
 	}
 
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Scheduler{
-		cfg:      cfg,
-		iss:      api.NewISSClient(),
-		sun:      api.NewSunClient(),
-		neo:      api.NewNEOClient(),
-		meteor:   api.NewMeteorShowerClient(),
-		artemis:  artemis.NewEventEngine(),
-		notifier: notifier.New(),
-		loc:      loc,
-		stopCh:   make(chan struct{}),
+		cfg:     cfg,
+		iss:     api.NewISSClient(),
+		sun:     api.NewSunClient(),
+		neo:     api.NewNEOClient(),
+		meteor:  api.NewMeteorShowerClient(),
+		artemis: artemis.NewEventEngine(artemis.CurrentMission(), clk),
+		bus:     b,
+		clock:   clk,
+		loc:     loc,
+		ctx:     ctx,
+		cancel:  cancel,
+		stopCh:  make(chan struct{}),
 	}
 }
 
@@ -84,12 +99,18 @@ func (s *Scheduler) Start() {
 
 // Stop signals the scheduler to shut down gracefully.
 func (s *Scheduler) Stop() {
+	s.cancel()
 	close(s.stopCh)
+}
+
+// publish hands a notification to the bus. It never blocks the scheduler.
+func (s *Scheduler) publish(n models.Notification) {
+	s.bus.Publish(s.ctx, n)
 }
 
 // pollAll runs every source (used on startup).
 func (s *Scheduler) pollAll() {
-	now := time.Now()
+	now := s.clock.Now()
 	s.lastISS = now
 	s.lastSun = now
 	s.lastNEO = now
@@ -106,13 +127,13 @@ func (s *Scheduler) pollAll() {
 	go func() { defer wg.Done(); s.fetchArtemis(notifications) }()
 	go func() { wg.Wait(); close(notifications) }()
 	for n := range notifications {
-		s.notifier.Send(n)
+		s.publish(n)
 	}
 }
 
 // pollDue runs only the sources whose interval has elapsed.
 func (s *Scheduler) pollDue() {
-	now := time.Now()
+	now := s.clock.Now()
 
 	type fetchFunc func(chan<- models.Notification)
 	var tasks []fetchFunc
@@ -153,7 +174,7 @@ func (s *Scheduler) pollDue() {
 	}
 	go func() { wg.Wait(); close(notifications) }()
 	for n := range notifications {
-		s.notifier.Send(n)
+		s.publish(n)
 	}
 }
 
