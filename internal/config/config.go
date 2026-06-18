@@ -27,6 +27,12 @@ type Config struct {
 
 	// DatabasePath is where the SQLite event store lives.
 	DatabasePath string
+
+	// ObservationDemo, when true, runs the capture→detect pipeline against a
+	// synthetic moving-object source (no hardware) so the detection path can be
+	// exercised end-to-end. Off by default; a real camera adapter replaces the
+	// synthetic source later.
+	ObservationDemo bool
 }
 
 // Default returns a Config with sensible default values.
@@ -42,5 +48,6 @@ func Default() Config {
 		DefaultLongitude: -8.6291,
 		Timezone:         "Europe/Lisbon",
 		DatabasePath:     "astro-events.db",
+		ObservationDemo:  false,
 	}
 }

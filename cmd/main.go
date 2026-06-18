@@ -8,10 +8,14 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/paulo5/astro-notifier/internal/config"
+	"github.com/paulo5/astro-notifier/internal/detection"
 	"github.com/paulo5/astro-notifier/internal/models"
 	"github.com/paulo5/astro-notifier/internal/notifier"
+	"github.com/paulo5/astro-notifier/internal/observation"
+	"github.com/paulo5/astro-notifier/internal/pipeline"
 	"github.com/paulo5/astro-notifier/internal/platform/bus"
 	"github.com/paulo5/astro-notifier/internal/platform/clock"
 	"github.com/paulo5/astro-notifier/internal/scheduler"
@@ -87,6 +91,29 @@ func main() {
 
 	sched := scheduler.New(cfg, eventBus, clk)
 
+	// Observation pipeline (capture → detect → publish). Off by default; when
+	// enabled it runs against a synthetic moving-object source until a real
+	// camera adapter exists. It publishes candidates onto the same bus, so they
+	// flow to the delivery and recording consumers like any other source.
+	pipeCtx, stopPipe := context.WithCancel(context.Background())
+	var pipe sync.WaitGroup
+	if cfg.ObservationDemo {
+		src := observation.NewSyntheticSource(observation.SyntheticConfig{
+			Name: "demo-cam", Width: 320, Height: 240, ObjectValue: 255, ObjectSize: 3,
+			Background: 6, StartX: 10, StartY: 120, StepX: 12, Interval: 2 * time.Second,
+		})
+		det := detection.NewMotionDetector()
+		p := pipeline.New(src, det, eventBus, 8)
+		log.Printf("observation: demo pipeline enabled (%s)", src.Info().Name)
+		pipe.Add(1)
+		go func() {
+			defer pipe.Done()
+			if err := p.Run(pipeCtx); err != nil && err != context.Canceled {
+				log.Printf("observation pipeline stopped: %v", err)
+			}
+		}()
+	}
+
 	// Handle graceful shutdown on SIGINT / SIGTERM.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
@@ -94,12 +121,16 @@ func main() {
 	go func() {
 		<-sigCh
 		fmt.Println("\nShutting down gracefully...")
+		stopPipe()
 		sched.Stop()
 	}()
 
 	sched.Start()
 
-	// Scheduler has returned (shutdown): stop consumers, then close resources.
+	// Scheduler has returned (shutdown): stop the pipeline and consumers, then
+	// close resources.
+	stopPipe()
+	pipe.Wait()
 	unsubDeliver()
 	if unsubRecord != nil {
 		unsubRecord()
