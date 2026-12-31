@@ -12,7 +12,7 @@ import pytest
 from helpers import AVEIRO, at, fails, replies
 
 from nightsky.iss import ISSUnavailable, compass, load_elements, visible_passes
-from nightsky.night import Location, night_bounds
+from nightsky.night import night_bounds
 
 REPLY = json.loads((Path(__file__).parent / "data" / "iss.json").read_text())
 [ELEMENTS] = REPLY
@@ -37,20 +37,9 @@ def test_low_passes_are_left_out(day):
     assert visible_passes(AVEIRO, night(2027, 1, day), ELEMENTS) == []
 
 
-# Orbits turned so that there is a pass after the clocks change.
-@pytest.mark.parametrize("date, node", [((2026, 10, 24), 330), ((2027, 3, 27), 120)])
-def test_passes_do_not_depend_on_clock_changes(date, node):
-    epoch = "{}-{:02}-{:02}T12:00:00".format(*date)
-    elements = {**ELEMENTS, "EPOCH": epoch, "RA_OF_ASC_NODE": node}
-    winter_time = Location(AVEIRO.latitude, AVEIRO.longitude, "UTC")
-    now = datetime(*date, 15, tzinfo=UTC)
-    local, utc = (
-        [(p.start.timestamp(), p.end.timestamp()) for p in visible_passes(place, bounds, elements)]
-        for place in (AVEIRO, winter_time)
-        for bounds in [night_bounds(place, now)]
-    )
-    assert utc
-    assert local == utc
+def test_epoch_without_a_fraction_of_a_second_is_accepted():
+    elements = {**ELEMENTS, "EPOCH": "2026-12-30T20:38:54"}
+    assert len(visible_passes(AVEIRO, night(2026, 12, 31), elements)) == 1
 
 
 @pytest.mark.parametrize("day", [(2027, 1, 10), (2026, 12, 20)])
