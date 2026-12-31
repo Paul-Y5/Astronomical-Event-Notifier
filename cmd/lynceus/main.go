@@ -8,15 +8,23 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
 
+	"github.com/Paul-Y5/lynceus/internal/artemis"
 	"github.com/Paul-Y5/lynceus/internal/neo"
 	"github.com/Paul-Y5/lynceus/internal/nightsky"
+	"github.com/Paul-Y5/lynceus/internal/notifier"
+	"github.com/Paul-Y5/lynceus/internal/platform/bus"
+	"github.com/Paul-Y5/lynceus/internal/platform/clock"
 	"github.com/Paul-Y5/lynceus/internal/render"
+	"github.com/Paul-Y5/lynceus/internal/store/sqlite"
+	"github.com/Paul-Y5/lynceus/internal/watch"
 )
 
 const usage = `Usage: lynceus <command> [flags]
@@ -24,6 +32,8 @@ const usage = `Usage: lynceus <command> [flags]
 Commands:
   tonight   is it worth going out tonight, and what will there be to see
   planets   opposition and best night of the year for each planet
+  watch     keep running and warn before something worth seeing
+  history   alerts already sent
 
 Run "lynceus <command> -h" for its flags.
 `
@@ -52,6 +62,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return tonight(ctx, rest, stdout, stderr)
 	case "planets":
 		return planets(ctx, rest, stdout, stderr)
+	case "watch":
+		return watchSky(ctx, rest, stdout, stderr)
+	case "history":
+		return history(ctx, rest, stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return exitOK
@@ -114,6 +128,123 @@ func planets(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	render.Planets(stdout, report)
 	return exitOK
+}
+
+func watchSky(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	flags, options := placeFlags("watch", stderr)
+	withArtemis := flags.Bool("artemis", false, "also remind about the next Artemis mission")
+	if code, ok := parse(flags, options, args); !ok {
+		return code
+	}
+	client, err := nightsky.Find()
+	if err != nil {
+		return fail(stderr, err)
+	}
+	dir, err := dataDir()
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fail(stderr, err)
+	}
+	release, err := watch.Lock(filepath.Join(dir, "lynceus.lock"))
+	if err != nil {
+		return fail(stderr, err)
+	}
+	defer release()
+	// Without its history, watch would repeat every alert after a restart.
+	repo, err := sqlite.Open(filepath.Join(dir, databaseName))
+	if err != nil {
+		return fail(stderr, err)
+	}
+	defer repo.Close()
+
+	logger := log.New(stderr, "", log.LstdFlags)
+	channels := []notifier.Notifier{notifier.NewConsoleTo(stdout, nil)}
+	if desktop, ok := notifier.NewDesktop(); ok {
+		channels = append(channels, desktop)
+	} else {
+		logger.Print("notify-send was not found: alerts will only appear here")
+	}
+
+	clk, alerts := clock.New(), bus.New()
+	config := watch.Config{Sky: client, Repo: repo, Bus: alerts, Clock: clk, Options: *options, Log: logger}
+	if !options.Offline {
+		config.Asteroids = neo.New(os.Getenv("NASA_API_KEY"))
+	}
+	if *withArtemis {
+		mission := artemis.CurrentMission()
+		config.Artemis = &mission
+	}
+
+	dispatcher := watch.NewDispatcher(repo, clk, channels...)
+	queue, unsubscribe := alerts.Subscribe(64)
+	delivered := make(chan struct{})
+	go func() {
+		defer close(delivered)
+		for alert := range queue {
+			// An alert being delivered is still recorded while stopping.
+			if err := dispatcher.Handle(context.WithoutCancel(ctx), alert); err != nil {
+				logger.Print(err)
+			}
+		}
+	}()
+
+	logger.Print("watching the sky; press Ctrl+C to stop")
+	err = watch.New(config).Run(ctx)
+	unsubscribe()
+	<-delivered
+	if err != nil {
+		return fail(stderr, err)
+	}
+	return exitOK
+}
+
+func history(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("lynceus history", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	limit := flags.Int("limit", 20, "how many alerts to show")
+	if code, ok := parse(flags, &nightsky.Options{}, args); !ok {
+		return code
+	}
+	if *limit < 1 {
+		fmt.Fprintln(stderr, "lynceus history: --limit must be at least 1")
+		return exitUsage
+	}
+	dir, err := dataDir()
+	if err != nil {
+		return fail(stderr, err)
+	}
+	path := filepath.Join(dir, databaseName)
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		render.History(stdout, nil)
+		return exitOK
+	}
+	repo, err := sqlite.Open(path)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	defer repo.Close()
+	events, err := repo.Recent(ctx, *limit)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	render.History(stdout, events)
+	return exitOK
+}
+
+const databaseName = "lynceus.db"
+
+func dataDir() (string, error) {
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(base, "lynceus"), nil
 }
 
 // placeFlags returns the flags every command shares.

@@ -57,7 +57,7 @@ func Tolerance(kind string) time.Duration {
 		return 12 * time.Hour
 	case PlanetWeek, PlanetTonight:
 		return 3 * 24 * time.Hour
-	case Asteroid:
+	case Asteroid, artemis.Kind:
 		return 24 * time.Hour
 	default:
 		return 0

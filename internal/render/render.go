@@ -11,6 +11,7 @@ import (
 
 	"github.com/Paul-Y5/lynceus/internal/neo"
 	"github.com/Paul-Y5/lynceus/internal/nightsky"
+	"github.com/Paul-Y5/lynceus/internal/store"
 )
 
 const (
@@ -116,6 +117,16 @@ func Planets(w io.Writer, r *nightsky.PlanetsReport) {
 				p.Best.At.In(zone).Format("_"+momentFormat), p.Best.Altitude, p.Best.Direction, p.Instrument)
 		}
 		fmt.Fprintf(w, "  %-8s %-17s  %s\n", p.Name, opposition, best)
+	}
+}
+
+// History writes past alerts, in the computer's time zone.
+func History(w io.Writer, events []store.Event) {
+	if len(events) == 0 {
+		fmt.Fprintln(w, "No alerts yet.")
+	}
+	for _, e := range events {
+		fmt.Fprintf(w, "%s  %s: %s\n", e.Timestamp.Local().Format("_2 Jan 2006 15:04"), e.Title, e.Message)
 	}
 }
 

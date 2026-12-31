@@ -253,7 +253,7 @@ func TestEveryAlertCanBeIdentified(t *testing.T) {
 func TestTolerance(t *testing.T) {
 	for kind, want := range map[string]time.Duration{
 		Summary: 12 * time.Hour, ISS: 20 * time.Minute, Meteors: 12 * time.Hour, PlanetWeek: 72 * time.Hour,
-		PlanetTonight: 72 * time.Hour, Asteroid: 24 * time.Hour, artemis.Kind: 0,
+		PlanetTonight: 72 * time.Hour, Asteroid: 24 * time.Hour, artemis.Kind: 24 * time.Hour,
 	} {
 		if got := Tolerance(kind); got != want {
 			t.Errorf("Tolerance(%s) = %v, want %v", kind, got, want)

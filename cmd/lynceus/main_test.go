@@ -7,6 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Paul-Y5/lynceus/internal/store"
+	"github.com/Paul-Y5/lynceus/internal/store/sqlite"
+	"github.com/Paul-Y5/lynceus/internal/watch"
 )
 
 var place = []string{"--lat", "40.64", "--lon", "-8.65", "--timezone", "Europe/Lisbon"}
@@ -62,6 +67,8 @@ func TestWrongUse(t *testing.T) {
 		{"tonight", "--offline"},
 		{"tonight", "--date", "tomorrow"},
 		{"tonight", "extra"},
+		{"history", "--limit", "0"},
+		{"history", "extra"},
 	} {
 		code, out, errs := execute(args...)
 		if code != 2 || errs == "" || out != "" || strings.Contains(errs, "must not run") {
@@ -84,5 +91,77 @@ func TestNightskyFailure(t *testing.T) {
 		if code != 1 || out != "" || !strings.Contains(errs, "no location") {
 			t.Errorf("%s: code %d, stdout %q, stderr %q", command, code, out, errs)
 		}
+	}
+}
+
+func TestWatchStopsCleanly(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("PATH", "/usr/bin/nowhere:/bin/nowhere")
+	fakeNightsky(t, "exit 1")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	var out, errs bytes.Buffer
+	if code := run(ctx, append([]string{"watch", "--offline"}, place...), &out, &errs); code != 0 {
+		t.Errorf("code %d, %s", code, errs.String())
+	}
+	if _, err := os.Stat(filepath.Join(data, "lynceus", "lynceus.db")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestWatchRefusesASecondCopy(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	fakeNightsky(t, "exit 1")
+	if err := os.MkdirAll(filepath.Join(data, "lynceus"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	release, err := watch.Lock(filepath.Join(data, "lynceus", "lynceus.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if code, _, errs := execute("watch"); code != 1 || !strings.Contains(errs, "already running") {
+		t.Errorf("code %d, %s", code, errs)
+	}
+}
+
+func TestWatchNeedsItsHistory(t *testing.T) {
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_DATA_HOME", blocked)
+	fakeNightsky(t, "exit 1")
+	if code, _, errs := execute("watch"); code != 1 || errs == "" {
+		t.Errorf("code %d, %q", code, errs)
+	}
+}
+
+func TestHistory(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	if code, out, errs := execute("history"); code != 0 || out != "No alerts yet.\n" || errs != "" {
+		t.Errorf("empty: code %d, %q, %q", code, out, errs)
+	}
+	if err := os.MkdirAll(filepath.Join(data, "lynceus"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.Open(filepath.Join(data, "lynceus", "lynceus.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, title := range []string{"First", "Second"} {
+		at := time.Date(2026, 12, 31, 15+i, 17, 0, 0, time.Local)
+		if _, err := db.Save(context.Background(), store.Event{Timestamp: at, Title: title, Message: "details"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := execute("history", "--limit", "1"); code != 0 || out != "31 Dec 2026 16:17  Second: details\n" {
+		t.Errorf("code %d, %q", code, out)
 	}
 }
