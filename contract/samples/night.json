@@ -171,6 +171,44 @@
       }
     ]
   },
+  "horizon": {
+    "status": "ok",
+    "reason": null,
+    "hills": [
+      {
+        "direction": "N",
+        "altitude": 0
+      },
+      {
+        "direction": "NE",
+        "altitude": 0
+      },
+      {
+        "direction": "E",
+        "altitude": 14
+      },
+      {
+        "direction": "SE",
+        "altitude": 0
+      },
+      {
+        "direction": "S",
+        "altitude": 0
+      },
+      {
+        "direction": "SW",
+        "altitude": 0
+      },
+      {
+        "direction": "W",
+        "altitude": 0
+      },
+      {
+        "direction": "NW",
+        "altitude": 0
+      }
+    ]
+  },
   "showers": [
     {
       "name": "Quadrantids",

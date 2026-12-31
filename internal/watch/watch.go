@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/Paul-Y5/lynceus/internal/artemis"
@@ -124,6 +125,9 @@ func (w *Watcher) Tick(ctx context.Context) {
 			w.cloudsAt = now
 		}
 		w.state.Night, w.nightAt = keepKnown(report, w.state.Night), now
+		if report.Horizon.Available() && slices.ContainsFunc(w.state.Planets, withoutHills) {
+			w.planets.next = now // their best nights can change
+		}
 		if !complete && !w.config.Options.Offline {
 			return RetryIncomplete, nil
 		}
@@ -224,6 +228,8 @@ func (w *Watcher) note(s *source, available bool, reason *string) {
 	}
 	w.report(s, err)
 }
+
+func withoutHills(r *nightsky.PlanetsReport) bool { return !r.Horizon.Available() }
 
 // samePlace is how many degrees an estimated location can move and still
 // share a forecast.

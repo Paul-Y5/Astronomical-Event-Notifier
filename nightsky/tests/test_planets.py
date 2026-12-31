@@ -5,9 +5,11 @@ https://eco.mtk.nao.ac.jp/cgi-bin/koyomi/cande/phenomena_en.cgi?lst=0&year=2027
 import tracemalloc
 from datetime import UTC, datetime, timedelta
 
+import numpy as np
 import pytest
 from helpers import PORTO, SYDNEY, TROMSO
 
+from nightsky.horizon import Horizon
 from nightsky.planets import planet_year
 
 
@@ -84,6 +86,24 @@ def test_planet_that_never_gets_high_uses_its_highest_night(tromso_2027):
     best = tromso_2027["Saturn"].best
     assert abs(best.altitude - 28) <= 1
     assert best.at.month == 9
+
+
+def test_hills_move_the_best_night(porto_2027):
+    south = np.zeros(360)
+    south[120:241] = 70  # higher than Jupiter gets in the south
+    west = np.zeros(360)
+    west[180:] = 40  # hides Venus and Mercury in the evening
+    behind = {p.name: p for p in planet_year(PORTO, 2027, Horizon(south))}
+    assert behind["Jupiter"].best.direction in ("E", "SE", "SW", "W")
+    assert behind["Jupiter"].opposition == porto_2027["Jupiter"].opposition
+    evening = {p.name: p for p in planet_year(PORTO, 2027, Horizon(west))}
+    assert porto_2027["Mercury"].best.direction == "NW"
+    assert evening["Mercury"].best.direction in ("NE", "E", "SE")
+
+
+def test_a_planet_behind_hills_all_year_has_no_best_night():
+    planets = planet_year(PORTO, 2027, Horizon(np.full(360, 80.0)))
+    assert [p.best for p in planets] == [None] * 7
 
 
 def test_instruments(porto_2027):

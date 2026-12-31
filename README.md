@@ -10,12 +10,13 @@ asteroids. The name comes from the Accademia dei Lincei, whose member Galileo si
 ```
 $ lynceus tonight --lat 51.48 --lon 0 --timezone Europe/London
 51.48, 0.00, night of 31 Dec
-GOOD: 2h00 of usable dark sky, 23:34–01:34
-  Clouds 0% in the best period.
+FAIR: 3h00 of usable dark sky, 21:34–00:34
+  Clouds 9–52% in the best period.
   The Moon is down for part of the night.
   Sunset 16:01, sunrise 08:06
   Full darkness 18:04–06:02
   Moon: last quarter, 38% lit, rises 02:01, sets 11:37
+  Hills: NE 2°, E 6°, SE 5°, S 4°, SW 4°
 Events
   05:54  Quadrantids highest (64°); peak on 4 Jan, up to 80/hour in ideal conditions
 Weather data by Open-Meteo.com
@@ -31,6 +32,7 @@ $ lynceus planets --year 2027 --lat 51.48 --lon 0 --timezone Europe/London
   Saturn   opposition 18 Oct  best 18 Oct 00:50, 45° high, S, naked eye
   Uranus   opposition 30 Nov  best 29 Nov 23:50, 60° high, S, binoculars
   Neptune  opposition 28 Sep  best 28 Sep 01:00, 39° high, S, telescope
+Hills: NE 2°, E 6°, SE 5°, S 4°, SW 4°
 ```
 
 ## Commands
@@ -47,8 +49,6 @@ fails, the command stops: there is never a default place. `--offline` uses no ne
 
 `watch` alerts once per event, also after a restart:
 
-Events in the sky are left out when more than 60% clouds are forecast for that moment.
-
 - **Tonight:** 2 hours before sunset, if the night is good or fair.
 - **Space station:** 10 minutes before a visible pass.
 - **Meteor showers:** on the night of the peak, 30 minutes before the best time.
@@ -56,9 +56,16 @@ Events in the sky are left out when more than 60% clouds are forecast for that m
 - **Asteroids:** when one passes closer than the Moon.
 - **Artemis:** a monthly or weekly reminder, only with `--artemis`.
 
+Events in the sky are left out when more than 60% clouds are forecast for that moment.
+
 A night is **good** with at least 2 hours in a row of full darkness, at most 30% clouds, and the
 Moon down or at most 25% lit. It is **fair** with 1 hour, or with 2 hours under up to 60% clouds.
 Without a forecast the answer is **unknown**, never a guess.
+
+**Hills** are measured all around you, up to 80 km away, from public elevation maps. Station passes
+count only while they are above the hills, and the best night of each planet is one when you can
+see it. In the deep valley of Lauterbrunnen, in Switzerland, Mercury "never clears the horizon in a
+dark sky" in 2027. The first time in a new place takes a few seconds more; then it is saved.
 
 ## Install
 
@@ -80,7 +87,7 @@ limit.
 ```
 lynceus (Go)                            nightsky (Python)
   commands, schedule, alert rules   →     Sun, Moon, darkness, meteors
-  asteroids, history, delivery      ←     space station, planets, clouds, verdict
+  asteroids, history, delivery      ←     space station, planets, hills, clouds, verdict
                                    JSON
 ```
 
@@ -92,6 +99,7 @@ down, with what would change them:
 3. [A process and JSON instead of a server](docs/decisions/0003-process-and-json.md)
 4. [Libraries for orbits, our own code for judgement](docs/decisions/0004-libraries-for-orbits.md)
 5. [Rust, planned for the camera](docs/decisions/0005-rust-for-the-camera.md)
+6. [Elevation maps for the hills](docs/decisions/0006-elevation-maps-for-the-hills.md)
 
 `contract/` holds the JSON Schema and samples that both languages are tested against.
 
@@ -105,7 +113,11 @@ it, with a simulated camera. No command uses them.
   looking for a planet on the evening of its opposition, although it may be hard or impossible to
   see. An example is Helsinki in June. `tonight` is not affected: it answers "poor" and says that it
   never gets fully dark.
-- **Hills and buildings** are not considered. Times assume a flat horizon at sea level.
+- **Buildings and trees** are not in the elevation maps. The maps also smooth sharp peaks: from
+  Zermatt, the Matterhorn comes out 1° too low.
+- **Hills need your coordinates.** An estimated location can be kilometres away, in another valley.
+- **Sunset, moonrise and meteor showers** ignore hills. A hill does not make the sky darker, and
+  meteors appear all over it.
 - **The estimated location** can be wrong, above all behind a VPN. Give the coordinates to be sure.
 
 ## What leaves your computer
@@ -114,6 +126,7 @@ it, with a simulated camera. No command uses them.
 |---|---|---|
 | [ipinfo.io](https://ipinfo.io) | Your IP address | Only without coordinates |
 | [Open-Meteo](https://open-meteo.com) | Coordinates rounded to about 1 km | Cloud forecast |
+| [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) | Which map squares are around you, the smallest under 10 km wide | Once for each place, only with coordinates |
 | [CelesTrak](https://celestrak.org) | Nothing about you beyond the request | Station orbit, about once a day |
 | [NASA NeoWs](https://api.nasa.gov) | Your API key, if set | Asteroids |
 
@@ -129,7 +142,8 @@ To use nightsky without installing it, set `LYNCEUS_NIGHTSKY` to `nightsky/.venv
 ## Credits
 
 Weather data by [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Orbital data from CelesTrak.
-Asteroids from NASA. Meteor showers from the International Meteor Organization. Positions
+Asteroids from NASA. Terrain from
+Mapzen's Terrain Tiles; [NOTICE.md](NOTICE.md) credits their sources. Meteor showers from the International Meteor Organization. Positions
 calculated with [Skyfield](https://rhodesmill.org/skyfield/) and JPL's DE421 ephemeris.
 
 MIT License; see [LICENSE](LICENSE).

@@ -50,6 +50,7 @@ type NightReport struct {
 	Clouds        Clouds     `json:"clouds"`
 	Verdict       Verdict    `json:"verdict"`
 	ISS           ISS        `json:"iss"`
+	Horizon       Horizon    `json:"horizon"`
 	Showers       []Shower   `json:"showers"`
 }
 
@@ -110,6 +111,22 @@ type Pass struct {
 	To       string    `json:"to"`
 }
 
+// Horizon says how high the hills rise around the place, or why that is unknown.
+type Horizon struct {
+	Status string  `json:"status"`
+	Reason *string `json:"reason"`
+	Hills  []Hill  `json:"hills"`
+}
+
+// Available reports whether hills were taken into account.
+func (h Horizon) Available() bool { return h.Status == "ok" }
+
+// Hill is the highest terrain around one compass direction, in degrees.
+type Hill struct {
+	Direction string `json:"direction"`
+	Altitude  int    `json:"altitude"`
+}
+
 // Shower is a meteor shower active during the night.
 type Shower struct {
 	Name     string    `json:"name"`
@@ -140,6 +157,7 @@ type PlanetsReport struct {
 	GeneratedAt   time.Time `json:"generated_at"`
 	Year          int       `json:"year"`
 	Location      Location  `json:"location"`
+	Horizon       Horizon   `json:"horizon"`
 	Planets       []Planet  `json:"planets"`
 }
 

@@ -8,6 +8,7 @@ from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
 from nightsky.clouds import Clouds, fetch_clouds
+from nightsky.horizon import FLAT, HorizonUnavailable, load_horizon
 from nightsky.iss import ISSUnavailable, load_elements, visible_passes
 from nightsky.location import LocationUnavailable, location_from_ip
 from nightsky.night import Location, compute_night, describe, night_bounds
@@ -60,7 +61,8 @@ def main(arguments=None, open_url=urlopen) -> int:
     now = datetime.now(timezone)
     moment = datetime.combine(options.date, time(18), timezone) if options.date else now
     if options.planets is not None:
-        print(json.dumps(planets_report(location, options.planets, now)))
+        horizon = _horizon(location, open_url, options.offline)
+        print(json.dumps(planets_report(location, options.planets, now, horizon)))
     elif options.json:
         print(json.dumps(_full_report(location, moment, now, open_url, options.offline)))
     else:
@@ -68,17 +70,29 @@ def main(arguments=None, open_url=urlopen) -> int:
     return 0
 
 
+def _cache() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "lynceus"
+
+
+def _horizon(location: Location, open_url, offline):
+    try:
+        return load_horizon(location, _cache(), open_url, offline)
+    except HorizonUnavailable as error:
+        return error
+
+
 def _full_report(location: Location, moment: datetime, now: datetime, open_url, offline) -> dict:
     bounds = night_bounds(location, moment)
     clouds = Clouds([], "working offline") if offline else fetch_clouds(location, bounds, open_url)
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    horizon = _horizon(location, open_url, offline)
+    known = FLAT if isinstance(horizon, HorizonUnavailable) else horizon
     try:
-        elements = load_elements(now, cache / "lynceus" / "iss.json", open_url, offline)
-        iss = visible_passes(location, bounds, elements)
+        elements = load_elements(now, _cache() / "iss.json", open_url, offline)
+        iss = visible_passes(location, bounds, elements, known)
     except ISSUnavailable as error:
         iss = error
     since = now if moment == now else None  # with --date, judge the whole night
-    report = night_report(location, moment, clouds, iss, since)
+    report = night_report(location, moment, clouds, iss, horizon, since)
     return {**report, "generated_at": now.astimezone(UTC).isoformat(timespec="seconds")}
 
 

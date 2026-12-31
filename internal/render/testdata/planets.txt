@@ -6,3 +6,4 @@
   Saturn   opposition 18 Oct  best 18 Oct 01:20, 56° high, S, naked eye
   Uranus   opposition 30 Nov  best 30 Nov 00:20, 70° high, S, binoculars
   Neptune  opposition 28 Sep  best 28 Sep 01:30, 50° high, S, telescope
+Hills: none in the way

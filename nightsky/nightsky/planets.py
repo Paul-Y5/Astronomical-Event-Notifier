@@ -9,6 +9,7 @@ import numpy as np
 from skyfield import almanac
 from skyfield.magnitudelib import planetary_magnitude
 
+from nightsky.horizon import FLAT, Horizon
 from nightsky.iss import compass
 from nightsky.night import DARK_DEGREES, Location, _altitude, _observer, _sky
 
@@ -46,7 +47,7 @@ PLANETS = (
 )
 
 
-def planet_year(location: Location, year: int) -> list[PlanetYear]:
+def planet_year(location: Location, year: int, horizon: Horizon = FLAT) -> list[PlanetYear]:
     timescale, ephemeris = _sky()
     timezone = ZoneInfo(location.timezone)
     first = timescale.from_datetime(datetime(year, 1, 1, tzinfo=timezone))
@@ -73,7 +74,10 @@ def planet_year(location: Location, year: int) -> list[PlanetYear]:
 
     def best(body, inner: bool) -> Best | None:
         altitude, azimuth, distance = horizontal(body)
-        seen = altitude if inner else np.where(sun < DARK_DEGREES, altitude, -90.0)
+        hidden = altitude <= horizon.at(azimuth)
+        if not inner:
+            hidden |= sun >= DARK_DEGREES
+        seen = np.where(hidden, -90.0, altitude)
         index = int(np.argmax(seen))
         if seen[index] <= 0:
             return None

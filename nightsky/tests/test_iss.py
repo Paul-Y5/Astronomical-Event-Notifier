@@ -8,15 +8,18 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pytest
 from helpers import AVEIRO, at, cut_short, fails, replies
 
+from nightsky.horizon import Horizon
 from nightsky.iss import ISSUnavailable, compass, load_elements, visible_passes
-from nightsky.night import night_bounds
+from nightsky.night import Location, night_bounds
 
 REPLY = json.loads((Path(__file__).parent / "data" / "iss.json").read_text())
 [ELEMENTS] = REPLY
 NOW = datetime(2026, 12, 31, 15, tzinfo=UTC)
+TOKYO = Location(35.7, 139.7, "Asia/Tokyo")
 OLDER = {**ELEMENTS, "ELEMENT_SET_NO": 1}
 
 
@@ -30,6 +33,30 @@ def test_pass_agrees_with_pyephem():
     assert abs(found.end - datetime(2027, 1, 1, 5, 43, 40, tzinfo=UTC)) <= timedelta(seconds=20)
     assert abs(found.altitude - 29) <= 1
     assert found.start <= found.highest <= found.end
+
+
+def behind(altitudes):
+    """The passes of a night when the station crosses from north to east, seen behind hills."""
+    dark = night_bounds(TOKYO, at(TOKYO, 2026, 12, 29, 15))
+    return visible_passes(TOKYO, dark, ELEMENTS, Horizon(altitudes))
+
+
+def test_hills_hide_the_low_part_of_a_pass():
+    [whole], [cut] = behind(np.zeros(360)), behind(np.full(360, 20.0))
+    # It appears already high, coming out of the Earth's shadow, and sets behind the hills.
+    assert whole.start == cut.start < cut.end < whole.end
+    assert (cut.highest, cut.altitude) == (whole.highest, whole.altitude)
+    assert behind(np.full(360, 45.0)) == []
+
+
+def test_a_hill_in_the_middle_does_not_split_a_pass():
+    [whole] = behind(np.zeros(360))
+    tower = np.zeros(360)
+    tower[25:71] = 80  # where the station is highest
+    [found] = behind(tower)
+    assert (found.start, found.end) == (whole.start, whole.end)
+    assert found.highest != whole.highest
+    assert found.altitude < whole.altitude
 
 
 @pytest.mark.parametrize("day", [1, 2])  # PyEphem: visible, but only to 17.5 and 12.3 degrees

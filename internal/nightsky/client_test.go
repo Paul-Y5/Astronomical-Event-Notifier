@@ -151,7 +151,7 @@ func TestFindPrefersTheVariable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if client.Path != path || client.Timeout != time.Minute {
+	if client.Path != path || client.Timeout != 2*time.Minute {
 		t.Errorf("client = %+v", client)
 	}
 }

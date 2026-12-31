@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from nightsky.clouds import Clouds
+from nightsky.horizon import FLAT, Horizon, HorizonUnavailable
 from nightsky.iss import ISSUnavailable, Pass
 from nightsky.night import Interval, Location, compute_night, night_bounds
 from nightsky.planets import PlanetYear, planet_year
@@ -16,6 +17,7 @@ def night_report(
     now: datetime,
     clouds: Clouds,
     iss: list[Pass] | ISSUnavailable,
+    horizon: Horizon | HorizonUnavailable,
     since: datetime | None = None,
 ) -> dict:
     """The night at now. With since, the verdict ignores what came before it."""
@@ -52,6 +54,7 @@ def night_report(
             "reason": str(iss) if missing else None,
             "passes": [] if missing else [_pass(p) for p in iss],
         },
+        "horizon": _horizon(horizon),
         "showers": [
             {
                 "name": s.name,
@@ -65,13 +68,17 @@ def night_report(
     }
 
 
-def planets_report(location: Location, year: int, now: datetime) -> dict:
+def planets_report(
+    location: Location, year: int, now: datetime, horizon: Horizon | HorizonUnavailable
+) -> dict:
+    known = FLAT if isinstance(horizon, HorizonUnavailable) else horizon
     return {
         "schema_version": SCHEMA_VERSION,
         "generated_at": _time(now.astimezone(UTC)),
         "year": year,
         "location": _location(location),
-        "planets": [_planet(p) for p in planet_year(location, year)],
+        "horizon": _horizon(horizon),
+        "planets": [_planet(p) for p in planet_year(location, year, known)],
     }
 
 
@@ -91,6 +98,13 @@ def _location(location: Location) -> dict:
         "name": location.name,
         "approximate": location.approximate,
     }
+
+
+def _horizon(horizon: Horizon | HorizonUnavailable) -> dict:
+    if isinstance(horizon, HorizonUnavailable):
+        return {"status": "unavailable", "reason": str(horizon), "hills": []}
+    hills = [{"direction": d, "altitude": a} for d, a in horizon.by_direction().items()]
+    return {"status": "ok", "reason": None, "hills": hills}
 
 
 def _pass(p: Pass) -> dict:
