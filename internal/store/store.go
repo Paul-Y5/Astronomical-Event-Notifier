@@ -21,6 +21,9 @@ type Event struct {
 	Title     string
 	Source    string
 	Message   string
+	Kind      string
+	Subject   string
+	EventAt   time.Time // when the announced event happens
 }
 
 // EventFromNotification builds an Event from a bus notification observed at ts.
@@ -30,6 +33,9 @@ func EventFromNotification(n models.Notification, ts time.Time) Event {
 		Title:     n.Title,
 		Source:    n.Source,
 		Message:   n.Message,
+		Kind:      n.Kind,
+		Subject:   n.Subject,
+		EventAt:   n.EventAt,
 	}
 }
 
@@ -39,6 +45,11 @@ type Repository interface {
 	Save(ctx context.Context, e Event) (int64, error)
 	// Recent returns up to limit events, newest first.
 	Recent(ctx context.Context, limit int) ([]Event, error)
+	// Alerted reports whether an event of this kind and subject, happening
+	// within the given distance of at, was already saved.
+	Alerted(ctx context.Context, kind, subject string, at time.Time, within time.Duration) (bool, error)
+	// LastSent returns when the newest event of this kind and subject was sent.
+	LastSent(ctx context.Context, kind, subject string) (sent time.Time, found bool, err error)
 	// Close releases any underlying resources.
 	Close() error
 }
@@ -80,6 +91,30 @@ func (m *Memory) Recent(_ context.Context, limit int) ([]Event, error) {
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+// Alerted implements Repository.
+func (m *Memory) Alerted(_ context.Context, kind, subject string, at time.Time, within time.Duration) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.events {
+		if e.Kind == kind && e.Subject == subject && e.EventAt.Sub(at).Abs() <= within {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// LastSent implements Repository.
+func (m *Memory) LastSent(_ context.Context, kind, subject string) (sent time.Time, found bool, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.events {
+		if e.Kind == kind && e.Subject == subject && (!found || e.Timestamp.After(sent)) {
+			sent, found = e.Timestamp, true
+		}
+	}
+	return sent, found, nil
 }
 
 // Close implements Repository (no-op for the in-memory store).
