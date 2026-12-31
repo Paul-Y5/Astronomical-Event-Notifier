@@ -8,7 +8,6 @@ import json
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
@@ -16,6 +15,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from skyfield.api import EarthSatellite, wgs84
 
+from nightsky.fetch import read_json
 from nightsky.night import Interval, Location, _altitude, _observer, _sky
 
 SERVICE = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=JSON"
@@ -53,10 +53,9 @@ def load_elements(now: datetime, cache: Path, open_url=urlopen, offline: bool = 
     if offline:
         raise ISSUnavailable("no ISS orbital data has been downloaded yet")
     try:
-        with open_url(SERVICE, timeout=10) as response:
-            elements = json.load(response)[0]
+        elements = read_json(SERVICE, open_url)[0]
         _epoch(elements)
-    except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError) as error:
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
         if cached:
             return cached
         raise ISSUnavailable("ISS orbital data could not be downloaded") from error

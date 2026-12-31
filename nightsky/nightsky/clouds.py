@@ -3,13 +3,12 @@
 A forecast with gaps is treated as no forecast: a missing hour must never look like a clear one.
 """
 
-import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from http.client import HTTPException
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from nightsky.fetch import read_json
 from nightsky.night import Interval, Location
 
 SERVICE = "https://api.open-meteo.com/v1/forecast"
@@ -53,13 +52,12 @@ def fetch_clouds(location: Location, night: Interval, open_url=urlopen) -> Cloud
         }
     )
     try:
-        with open_url(f"{SERVICE}?{query}", timeout=10) as response:
-            hourly = json.load(response)["hourly"]
+        hourly = read_json(f"{SERVICE}?{query}", open_url)["hourly"]
         percents = {
             datetime.fromisoformat(time).replace(tzinfo=UTC): percent
             for time, percent in zip(hourly["time"], hourly["cloud_cover"], strict=True)
         }
-    except (OSError, HTTPException) as error:
+    except OSError as error:
         return Clouds([], f"no cloud forecast for this night ({error})")
     except (ValueError, KeyError, TypeError, AttributeError):
         return Clouds([], "the cloud forecast could not be read")
