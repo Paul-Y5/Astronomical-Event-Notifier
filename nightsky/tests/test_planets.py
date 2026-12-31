@@ -2,6 +2,7 @@
 https://eco.mtk.nao.ac.jp/cgi-bin/koyomi/cande/phenomena_en.cgi?lst=0&year=2027
 """
 
+import tracemalloc
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -94,3 +95,13 @@ def test_instruments(porto_2027):
 def test_jupiter_is_brighter_than_neptune(porto_2027):
     assert porto_2027["Jupiter"].best.magnitude < -2
     assert porto_2027["Neptune"].best.magnitude > 7
+
+
+def test_a_year_fits_in_little_memory():
+    tracemalloc.start()
+    try:
+        planet_year(PORTO, 2029)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 200e6

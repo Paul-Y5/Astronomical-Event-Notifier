@@ -47,7 +47,7 @@ func Reminder(m Mission, last, now time.Time) (models.Notification, bool) {
 	}
 	message := fmt.Sprintf("%s is expected to launch in %s.", m.Name, m.ExpectedLaunch)
 	if left := m.LaunchTarget.Sub(now); left > 0 {
-		message += fmt.Sprintf(" Approximately %s to go.", humanizeCountdown(left))
+		message += fmt.Sprintf(" %s to go.", humanizeCountdown(left))
 	}
 	return models.Notification{
 		Title:   m.Name + " is coming",

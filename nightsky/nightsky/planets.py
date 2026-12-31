@@ -15,6 +15,7 @@ from nightsky.night import DARK_DEGREES, Location, _altitude, _observer, _sky
 HIGH_ENOUGH = 30  # degrees: above this the air hardly spoils the view
 TWILIGHT_DEGREES = -6.0
 SAMPLE_DAYS = 10 / 1440
+BLOCK = 2000  # moments
 
 
 @dataclass(frozen=True)
@@ -52,17 +53,23 @@ def planet_year(location: Location, year: int) -> list[PlanetYear]:
     last = timescale.from_datetime(datetime(year + 1, 1, 1, tzinfo=timezone))
     observer = _observer(location)
     moments = np.arange(first.tt, last.tt, SAMPLE_DAYS)
-    sun = _altitude(observer, ephemeris["Sun"], timescale.tt_jd(moments))
+    sun = np.concatenate(
+        [_altitude(observer, ephemeris["Sun"], timescale.tt_jd(m)) for m in _blocks(moments)]
+    )
     # Daylight is dropped here, which halves the work for every planet.
     moments, sun = moments[sun < TWILIGHT_DEGREES], sun[sun < TWILIGHT_DEGREES]
     grid = timescale.tt_jd(moments)
-    here = observer.at(grid)
+    here = [observer.at(timescale.tt_jd(m)) for m in _blocks(moments)]
     # Julian days change at noon in Greenwich; with the longitude, at the local noon.
     days = np.floor(grid.tt + location.longitude / 360).astype(int)
 
     def horizontal(body):
-        altitude, azimuth, distance = here.observe(body).apparent().altaz()
-        return altitude.degrees, azimuth.degrees, distance.au
+        parts = [place.observe(body).apparent().altaz() for place in here]
+        return (
+            np.concatenate([altitude.degrees for altitude, _, _ in parts]),
+            np.concatenate([azimuth.degrees for _, azimuth, _ in parts]),
+            np.concatenate([distance.au for _, _, distance in parts]),
+        )
 
     def best(body, inner: bool) -> Best | None:
         altitude, azimuth, distance = horizontal(body)
@@ -95,6 +102,11 @@ def planet_year(location: Location, year: int) -> list[PlanetYear]:
         )
         for name, key, instrument, inner in PLANETS
     ]
+
+
+def _blocks(moments):
+    """Skyfield needs about 40 kB for each moment it calculates at once, over 1 GB for a year."""
+    return [moments[i : i + BLOCK] for i in range(0, len(moments), BLOCK)]
 
 
 def _closest_night(seen, distance, days) -> int:
