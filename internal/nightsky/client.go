@@ -15,6 +15,13 @@ import (
 
 const program = "nightsky"
 
+// ErrArguments means that nightsky rejected its arguments, such as an unknown
+// time zone. Trying again cannot help.
+var ErrArguments = errors.New("nightsky rejected the arguments")
+
+// exitArguments is the exit code of Python's argparse for wrong arguments.
+const exitArguments = 2
+
 // Client runs the nightsky program.
 type Client struct {
 	Path    string
@@ -101,7 +108,14 @@ func (c *Client) run(ctx context.Context, args []string, report any) error {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return fmt.Errorf("nightsky took longer than %s", c.Timeout)
 		}
-		if message := strings.TrimSpace(stderr.String()); message != "" {
+		message := strings.TrimSpace(stderr.String())
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == exitArguments {
+			// The lines before the last one explain nightsky's own flags.
+			last := message[strings.LastIndex(message, "\n")+1:]
+			return fmt.Errorf("%w: %s", ErrArguments, strings.TrimPrefix(last, "nightsky: error: "))
+		}
+		if message != "" {
 			return fmt.Errorf("nightsky failed: %s", message)
 		}
 		return fmt.Errorf("nightsky failed: %w", err)

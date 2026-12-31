@@ -178,6 +178,7 @@ func watchSky(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 
 	dispatcher := watch.NewDispatcher(repo, clk, channels...)
+	dispatcher.Log = logger
 	queue, unsubscribe := alerts.Subscribe(64)
 	delivered := make(chan struct{})
 	go func() {

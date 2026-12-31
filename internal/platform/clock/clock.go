@@ -16,8 +16,9 @@ type Real struct{}
 // New returns a Clock backed by the system clock.
 func New() Real { return Real{} }
 
-// Now reports the current system time.
-func (Real) Now() time.Time { return time.Now() }
+// Now reports the current system time, without the monotonic reading: that one
+// stops while the computer is suspended, which would hide the time spent asleep.
+func (Real) Now() time.Time { return time.Now().Round(0) }
 
 // Fake is a controllable Clock for tests.
 type Fake struct {

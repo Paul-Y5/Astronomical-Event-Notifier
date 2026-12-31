@@ -1,8 +1,11 @@
 package watch
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,5 +105,27 @@ func TestFullDiskDoesNotRepeatTheAlert(t *testing.T) {
 	handle(t, d, pass())
 	if sent.Count() != 1 {
 		t.Errorf("sent %d times", sent.Count())
+	}
+}
+
+func TestBrokenChannelIsLoggedUntilItRecovers(t *testing.T) {
+	broken, logged := notifier.NewCapturing(), &bytes.Buffer{}
+	d := NewDispatcher(store.NewMemory(), clock.NewFake(start), notifier.NewCapturing(), broken)
+	d.Log = log.New(logged, "", 0)
+	send := func(subject string, err error) {
+		broken.Err = err
+		n := pass()
+		n.Subject = subject
+		handle(t, d, n)
+	}
+	send("a", errors.New("no desktop"))
+	send("b", errors.New("no desktop"))
+	if got := strings.Count(logged.String(), "no desktop"); got != 1 {
+		t.Errorf("logged %d times: %q", got, logged)
+	}
+	send("c", nil)
+	send("d", errors.New("no desktop"))
+	if got := strings.Count(logged.String(), "no desktop"); got != 2 {
+		t.Errorf("after recovering, logged %d times: %q", got, logged)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -243,4 +244,84 @@ func TestLock(t *testing.T) {
 		t.Fatalf("after release: %v", err)
 	}
 	release()
+}
+
+// withoutClouds is what nightsky reports when Open-Meteo does not answer.
+func withoutClouds(r *nightsky.NightReport) *nightsky.NightReport {
+	copied, reason := *r, "no network"
+	copied.Clouds = nightsky.Clouds{Status: "unavailable", Reason: &reason}
+	copied.Verdict = nightsky.Verdict{Value: "unknown", Reasons: []string{"Clouds are unknown."}}
+	copied.ISS = nightsky.ISS{Status: "unavailable", Reason: &reason}
+	return &copied
+}
+
+func TestLostForecastKeepsTheLastOne(t *testing.T) {
+	b := newBench(t, afternoon.Add(-time.Hour), 8) // before the summary is due
+	b.tickAfter(0)
+	b.sky.report = withoutClouds(b.sky.report)
+	b.tickAfter(time.Hour)
+	if got := b.kinds(); !slices.Equal(got, []string{rules.Summary}) {
+		t.Errorf("alerts = %v", got)
+	}
+	if len(b.state.Night.ISS.Passes) != 1 {
+		t.Error("known station passes were forgotten")
+	}
+	for range 5*60 + 1 {
+		b.tickAfter(time.Minute)
+	}
+	if b.state.Night.Clouds.Available() || b.state.Night.Verdict.Value != "unknown" {
+		t.Error("a forecast older than 6 hours is still trusted")
+	}
+}
+
+func TestLastForecastIsNotUsedElsewhere(t *testing.T) {
+	for name, change := range map[string]func(*nightsky.NightReport){
+		"another night": func(r *nightsky.NightReport) { r.NightOf = "2027-01-01" },
+		"another place": func(r *nightsky.NightReport) { r.Location.Latitude += 2 },
+	} {
+		b := newBench(t, afternoon, 8)
+		b.tickAfter(0)
+		b.sky.report = withoutClouds(b.sky.report)
+		change(b.sky.report)
+		b.tickAfter(time.Hour)
+		if b.state.Night.Clouds.Available() {
+			t.Errorf("%s: kept the old forecast", name)
+		}
+	}
+}
+
+func TestMissingForecastIsLoggedOnce(t *testing.T) {
+	b := newBench(t, afternoon, 8)
+	b.sky.report = withoutClouds(b.sky.report)
+	for range 40 {
+		b.tickAfter(time.Minute)
+	}
+	if got := strings.Count(b.logged.String(), "cloud forecast: no network"); got != 1 {
+		t.Errorf("logged %d times:\n%s", got, b.logged)
+	}
+}
+
+func TestFailedAsteroidsAreRetriedWithinTheHour(t *testing.T) {
+	b := newBench(t, afternoon, 8)
+	b.rocks.err = errors.New("no network")
+	b.tickAfter(0)
+	b.tickAfter(time.Hour)
+	if b.rocks.calls != 2 {
+		t.Errorf("%d requests", b.rocks.calls)
+	}
+}
+
+func TestWrongArgumentsStopWatch(t *testing.T) {
+	b := newBench(t, afternoon, 8)
+	b.sky.err = fmt.Errorf("%w: unknown time zone", nightsky.ErrArguments)
+	done := make(chan error, 1)
+	go func() { done <- b.Run(context.Background()) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, nightsky.ErrArguments) {
+			t.Errorf("error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("kept running with arguments that can never work")
+	}
 }

@@ -4,7 +4,9 @@ package watch
 
 import (
 	"context"
+	"errors"
 	"log"
+	"math"
 	"time"
 
 	"github.com/Paul-Y5/lynceus/internal/artemis"
@@ -24,7 +26,10 @@ const (
 	RetryAfterFailure = 5 * time.Minute
 	// RetryIncomplete applies when nightsky works but a service it uses does not.
 	RetryIncomplete = 15 * time.Minute
-	// StaleAfter is how long the last night report is trusted without a new one.
+	// RetryAsteroids respects the few requests that NASA's shared key allows.
+	RetryAsteroids = time.Hour
+	// StaleAfter is how long the last night report, or the last forecast, is
+	// trusted without a new one.
 	StaleAfter = 6 * time.Hour
 )
 
@@ -53,11 +58,13 @@ type Config struct {
 
 // Watcher refreshes each source at its own pace.
 type Watcher struct {
-	config  Config
-	state   rules.State
-	nightAt time.Time // when state.Night was calculated
+	config   Config
+	state    rules.State
+	nightAt  time.Time // when state.Night was calculated
+	cloudsAt time.Time // when its forecast was made
+	fatal    error     // makes Run stop
 
-	night, planets, asteroids, history source
+	night, clouds, iss, planets, asteroids, history source
 }
 
 // source is something that is refreshed and can fail for a while.
@@ -73,18 +80,24 @@ func New(c Config) *Watcher {
 		config:    c,
 		state:     rules.State{Artemis: c.Artemis},
 		night:     source{name: "tonight's sky"},
+		clouds:    source{name: "cloud forecast"},
+		iss:       source{name: "ISS passes"},
 		planets:   source{name: "planets"},
 		asteroids: source{name: "asteroids"},
 		history:   source{name: "history"},
 	}
 }
 
-// Run looks at the sky every minute until ctx ends.
+// Run looks at the sky every minute until ctx ends. It returns an error only
+// when going on is useless.
 func (w *Watcher) Run(ctx context.Context) error {
 	ticker := time.NewTicker(TickEvery)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		w.Tick(ctx)
+		if w.fatal != nil {
+			return w.fatal
+		}
 		select {
 		case <-ticker.C:
 		case <-ctx.Done():
@@ -104,14 +117,23 @@ func (w *Watcher) Tick(ctx context.Context) {
 		if err != nil {
 			return 0, err
 		}
-		w.state.Night, w.nightAt = report, now
-		if !w.config.Options.Offline && (!report.Clouds.Available() || !report.ISS.Available()) {
+		complete := report.Clouds.Available() && report.ISS.Available()
+		w.note(&w.clouds, report.Clouds.Available(), report.Clouds.Reason)
+		w.note(&w.iss, report.ISS.Available(), report.ISS.Reason)
+		if report.Clouds.Available() {
+			w.cloudsAt = now
+		}
+		w.state.Night, w.nightAt = keepKnown(report, w.state.Night), now
+		if !complete && !w.config.Options.Offline {
 			return RetryIncomplete, nil
 		}
 		return RefreshNight, nil
 	})
 	if now.Sub(w.nightAt) > StaleAfter {
 		w.state.Night = nil
+	}
+	if w.state.Night != nil && now.Sub(w.cloudsAt) > StaleAfter {
+		w.state.Night = withoutForecast(w.state.Night)
 	}
 
 	w.refresh(ctx, &w.planets, now, func() (time.Duration, error) {
@@ -135,7 +157,7 @@ func (w *Watcher) Tick(ctx context.Context) {
 		w.refresh(ctx, &w.asteroids, now, func() (time.Duration, error) {
 			found, err := w.config.Asteroids.Approaches(ctx, now)
 			if err != nil {
-				return RefreshAsteroids, err
+				return RetryAsteroids, err
 			}
 			w.state.Asteroids = found
 			return RefreshAsteroids, nil
@@ -168,16 +190,74 @@ func (w *Watcher) refresh(ctx context.Context, s *source, now time.Time, fetch f
 	if ctx.Err() != nil {
 		return // stopping: whatever failed, failed because of that
 	}
+	if errors.Is(err, nightsky.ErrArguments) {
+		w.fatal = err
+		return
+	}
+	w.report(s, err)
 	if err != nil {
-		if !s.failing {
-			w.config.Log.Printf("%s: %v (will keep trying)", s.name, err)
-		}
 		if wait == 0 {
 			wait = RetryAfterFailure
 		}
-	} else if s.failing {
+	}
+	s.next = now.Add(wait)
+}
+
+// report logs when s starts or stops failing, and nothing in between.
+func (w *Watcher) report(s *source, err error) {
+	if err != nil && !s.failing {
+		w.config.Log.Printf("%s: %v (will keep trying)", s.name, err)
+	} else if err == nil && s.failing {
 		w.config.Log.Printf("%s: working again", s.name)
 	}
 	s.failing = err != nil
-	s.next = now.Add(wait)
+}
+
+// note reports a service that nightsky could not use. Offline, that is expected.
+func (w *Watcher) note(s *source, available bool, reason *string) {
+	var err error
+	if !available && !w.config.Options.Offline {
+		err = errors.New("unavailable")
+		if reason != nil {
+			err = errors.New(*reason)
+		}
+	}
+	w.report(s, err)
+}
+
+// samePlace is how many degrees an estimated location can move and still
+// share a forecast.
+const samePlace = 0.5
+
+// keepKnown fills what is missing in a report from the previous one, if it is
+// about the same night and place: a service that stops answering does not make
+// its last answer wrong.
+func keepKnown(report, previous *nightsky.NightReport) *nightsky.NightReport {
+	if previous == nil || previous.NightOf != report.NightOf ||
+		math.Abs(previous.Location.Latitude-report.Location.Latitude) > samePlace ||
+		math.Abs(previous.Location.Longitude-report.Location.Longitude) > samePlace {
+		return report
+	}
+	merged := *report
+	if !report.Clouds.Available() && previous.Clouds.Available() {
+		merged.Clouds, merged.Verdict = previous.Clouds, previous.Verdict
+	}
+	if !report.ISS.Available() && previous.ISS.Available() {
+		merged.ISS = previous.ISS
+	}
+	return &merged
+}
+
+// withoutForecast drops a forecast that is too old to trust. A night without
+// full darkness stays poor whatever the clouds.
+func withoutForecast(report *nightsky.NightReport) *nightsky.NightReport {
+	if !report.Clouds.Available() {
+		return report
+	}
+	expired, reason := *report, "the last forecast is too old"
+	expired.Clouds = nightsky.Clouds{Status: "unavailable", Reason: &reason}
+	if len(report.Darkness) > 0 {
+		expired.Verdict = nightsky.Verdict{Value: "unknown", Reasons: []string{"Clouds are unknown: " + reason + "."}}
+	}
+	return &expired
 }

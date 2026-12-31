@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/Paul-Y5/lynceus/internal/models"
 	"github.com/Paul-Y5/lynceus/internal/notifier"
@@ -19,12 +20,16 @@ type Dispatcher struct {
 	repo     store.Repository
 	clock    clock.Clock
 	channels []notifier.Notifier
+	broken   []bool                // which channels failed last time
 	unsaved  []models.Notification // sent, but not recorded because saving failed
+
+	// Log, if set, hears about a channel that fails while another one works.
+	Log *log.Logger
 }
 
 // NewDispatcher returns a Dispatcher that sends through every channel.
 func NewDispatcher(repo store.Repository, clk clock.Clock, channels ...notifier.Notifier) *Dispatcher {
-	return &Dispatcher{repo: repo, clock: clk, channels: channels}
+	return &Dispatcher{repo: repo, clock: clk, channels: channels, broken: make([]bool, len(channels))}
 }
 
 // Handle delivers n unless it has ended or was already sent.
@@ -48,10 +53,15 @@ func (d *Dispatcher) Handle(ctx context.Context, n models.Notification) error {
 	}
 
 	var failures []error
-	for _, channel := range d.channels {
-		if err := channel.Send(n); err != nil {
+	for i, channel := range d.channels {
+		err := channel.Send(n)
+		if err != nil {
 			failures = append(failures, err)
+			if !d.broken[i] && d.Log != nil {
+				d.Log.Printf("an alert channel is failing: %v", err)
+			}
 		}
+		d.broken[i] = err != nil
 	}
 	if len(failures) == len(d.channels) {
 		return fmt.Errorf("alert %q was not delivered: %w", n.Title, errors.Join(failures...))

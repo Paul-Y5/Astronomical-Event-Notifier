@@ -47,6 +47,8 @@ fails, the command stops: there is never a default place. `--offline` uses no ne
 
 `watch` alerts once per event, also after a restart:
 
+Events in the sky are left out when more than 60% clouds are forecast for that moment.
+
 - **Tonight:** 2 hours before sunset, if the night is good or fair.
 - **Space station:** 10 minutes before a visible pass.
 - **Meteor showers:** on the night of the peak, 30 minutes before the best time.

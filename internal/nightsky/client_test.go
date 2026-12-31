@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -179,5 +180,17 @@ func TestCloudsAt(t *testing.T) {
 	report.Clouds.Status = "unavailable"
 	if _, ok := report.CloudsAt(at); ok {
 		t.Error("an unavailable forecast should be unknown")
+	}
+}
+
+func TestWrongArgumentsAreRecognized(t *testing.T) {
+	client := script(t, "echo 'usage: nightsky [-h]' >&2; echo 'nightsky: error: unknown time zone: Moon/Sea' >&2; exit 2")
+	_, err := client.Night(context.Background(), Options{})
+	if !errors.Is(err, ErrArguments) || !strings.Contains(err.Error(), "Moon/Sea") || strings.Contains(err.Error(), "usage:") {
+		t.Errorf("error = %v", err)
+	}
+	_, err = script(t, "exit 1").Night(context.Background(), Options{})
+	if errors.Is(err, ErrArguments) {
+		t.Error("an ordinary failure looks like wrong arguments")
 	}
 }
