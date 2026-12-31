@@ -73,7 +73,7 @@ You need Linux (macOS should work but is untested), [Go](https://go.dev) 1.25 or
 Desktop alerts need `notify-send`; without it they appear only in the terminal.
 
 ```sh
-git clone https://github.com/Paul-Y5/Astronomical-Event-Notifier.git lynceus
+git clone https://github.com/Paul-Y5/lynceus.git
 cd lynceus
 uv tool install ./nightsky
 go install ./cmd/lynceus
