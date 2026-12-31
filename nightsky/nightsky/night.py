@@ -90,33 +90,63 @@ def _sky():
     return load.timescale(builtin=True), ephemeris
 
 
-def compute_night(location: Location, now: datetime) -> Night:
-    """The current night or, once the Sun has risen, the coming one."""
+def _observer(location: Location):
+    return _sky()[1]["Earth"] + wgs84.latlon(location.latitude, location.longitude)
+
+
+def _altitude(observer, body, t):
+    return observer.at(t).observe(body).apparent().altaz()[0].degrees
+
+
+def _crossings(observer, body, t0, t1):
+    """First rising and first setting; None when the body does not cross the horizon."""
+
+    def above(t):
+        return np.int8(_altitude(observer, body, t) > HORIZON_DEGREES)
+
+    # By altitude, not almanac.find_risings, which divides by zero during the polar night.
+    above.step_days = STEP_DAYS
+    times, values = almanac.find_discrete(t0, t1, above)
+    rises = next((t for t, v in zip(times, values, strict=True) if v), None)
+    sets = next((t for t, v in zip(times, values, strict=True) if not v), None)
+    return rises, sets
+
+
+def _noons(location: Location, now: datetime):
     if now.tzinfo is None:
         raise ValueError("the time must include its time zone")
     timescale, ephemeris = _sky()
+    observer, sun = _observer(location), ephemeris["Sun"]
+    # A night runs from one solar noon to the next: no need for a time zone or a sunset.
+    t_now = timescale.from_datetime(now)
+    noons = list(almanac.find_transits(observer, sun, t_now - 1.2, t_now + 2.2))
+    following = next(i for i, t in enumerate(noons) if t.tt > t_now.tt)
+    sunrise, _ = _crossings(observer, sun, noons[following - 1], noons[following])
+    if sunrise is not None and sunrise.tt <= t_now.tt:
+        following += 1
+    return noons[following - 1], noons[following]
+
+
+def night_bounds(location: Location, now: datetime) -> Interval:
+    """The night compute_night describes, from solar noon to solar noon."""
+    timezone = ZoneInfo(location.timezone)
+    start, end = _noons(location, now)
+    return Interval(start.astimezone(timezone), end.astimezone(timezone))
+
+
+def compute_night(location: Location, now: datetime) -> Night:
+    """The current night or, once the Sun has risen, the coming one."""
+    t0, t1 = _noons(location, now)
+    timescale, ephemeris = _sky()
     timezone = ZoneInfo(location.timezone)
     sun, moon, earth = ephemeris["Sun"], ephemeris["Moon"], ephemeris["Earth"]
-    observer = earth + wgs84.latlon(location.latitude, location.longitude)
+    observer = _observer(location)
 
     def local(t):
         return t.astimezone(timezone)
 
     def altitude(body, t):
-        return observer.at(t).observe(body).apparent().altaz()[0].degrees
-
-    def crossings(body, t0, t1):
-        """First rising and first setting; None when the body does not cross the horizon."""
-
-        def above(t):
-            return np.int8(altitude(body, t) > HORIZON_DEGREES)
-
-        # By altitude, not almanac.find_risings, which divides by zero during the polar night.
-        above.step_days = STEP_DAYS
-        times, values = almanac.find_discrete(t0, t1, above)
-        rises = next((t for t, v in zip(times, values, strict=True) if v), None)
-        sets = next((t for t, v in zip(times, values, strict=True) if not v), None)
-        return rises, sets
+        return _altitude(observer, body, t)
 
     def intervals(condition, t0, t1):
         condition.step_days = STEP_DAYS
@@ -129,15 +159,7 @@ def compute_night(location: Location, now: datetime) -> Night:
             if holds
         ]
 
-    # A night runs from one solar noon to the next: no need for a time zone or a sunset.
-    t_now = timescale.from_datetime(now)
-    noons = list(almanac.find_transits(observer, sun, t_now - 1.2, t_now + 2.2))
-    following = next(i for i, t in enumerate(noons) if t.tt > t_now.tt)
-    t0, t1 = noons[following - 1], noons[following]
-    sunrise, sunset = crossings(sun, t0, t1)
-    if sunrise is not None and sunrise.tt <= t_now.tt:
-        t0, t1 = t1, noons[following + 1]
-        sunrise, sunset = crossings(sun, t0, t1)
+    sunrise, sunset = _crossings(observer, sun, t0, t1)
 
     def dark(t):
         # Integers: Skyfield alters boolean arrays in a way that NumPy 2.5 deprecates.
@@ -148,7 +170,7 @@ def compute_night(location: Location, now: datetime) -> Night:
 
     darkness = intervals(dark, t0, t1)
     middle = timescale.tt_jd((t0.tt + t1.tt) / 2)
-    moonrise, moonset = crossings(moon, t0, t1)
+    moonrise, moonset = _crossings(observer, moon, t0, t1)
     phase_angle = almanac.moon_phase(ephemeris, middle).degrees
     illumination = earth.at(middle).observe(moon).apparent().fraction_illuminated(sun)
 

@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from nightsky.night import Location, compute_night, describe
+from nightsky.night import Location, compute_night, describe, night_bounds
 
 AVEIRO = Location(40.64, -8.65, "Europe/Lisbon")
 SYDNEY = Location(-33.87, 151.21, "Australia/Sydney")
@@ -57,6 +57,13 @@ def test_result_follows_the_location():
     [dark] = night.darkness
     close_to(dark.start, at(SYDNEY, 2026, 8, 12, 18, 48))
     close_to(dark.end, at(SYDNEY, 2026, 8, 13, 5, 12))
+
+
+def test_bounds_contain_the_whole_night():
+    now = at(AVEIRO, 2026, 12, 31, 15)
+    bounds, night = night_bounds(AVEIRO, now), compute_night(AVEIRO, now)
+    assert bounds.start < night.sunset < night.sunrise < bounds.end
+    assert bounds.start.date().isoformat() == "2026-12-31"
 
 
 def test_astronomical_darkness_in_aveiro():
