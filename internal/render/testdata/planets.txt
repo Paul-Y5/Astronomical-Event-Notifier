@@ -1,0 +1,8 @@
+41.15, -8.63, 2027
+  Mercury  no opposition      best 27 May 21:30, 13° high, NW, naked eye
+  Venus    no opposition      best  1 Jan 07:20, 27° high, SE, naked eye
+  Mars     opposition 19 Feb  best 20 Feb 00:50, 64° high, S, naked eye
+  Jupiter  opposition 11 Feb  best 11 Feb 00:50, 64° high, S, naked eye
+  Saturn   opposition 18 Oct  best 18 Oct 01:20, 56° high, S, naked eye
+  Uranus   opposition 30 Nov  best 30 Nov 00:20, 70° high, S, binoculars
+  Neptune  opposition 28 Sep  best 28 Sep 01:30, 50° high, S, telescope

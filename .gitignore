@@ -27,6 +27,14 @@ go.work.sum
 # env file
 .env
 
+# SQLite event store (created at runtime)
+*.db
+*.db-wal
+*.db-shm
+
+# Built binaries
+/lynceus
+
 # Editor/IDE
 # .idea/
 # .vscode/
