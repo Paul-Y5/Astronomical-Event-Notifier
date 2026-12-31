@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers import AVEIRO, at
@@ -70,3 +70,16 @@ def test_fair_through_thicker_clouds_reports_that_longer_period():
 
 def test_a_bright_moon_is_given_as_the_reason():
     assert "Moon" in " ".join(judge(make_night(6, 0, 90), make_clouds(*[0] * 8)).reasons)
+
+
+def test_the_hour_repeated_when_clocks_change_counts():
+    # 25 October 2026 in Portugal: 00:30 summer time to 01:30 winter time is two hours
+    dark = Interval(
+        at(AVEIRO, 2026, 10, 25, 0, 30), at(AVEIRO, 2026, 10, 25, 1, 30).replace(fold=1)
+    )
+    night = Night(AVEIRO, None, None, [dark], Moon("new moon", 0, None, None), [dark], [])
+    hours = [CloudHour(datetime(2026, 10, 24, 22 + i, tzinfo=UTC), 0) for i in range(2)]
+    hours += [CloudHour(datetime(2026, 10, 25, i, tzinfo=UTC), 0) for i in range(3)]
+    verdict = judge(night, Clouds(hours))
+    assert verdict.value == "good"
+    assert verdict.reasons[0].startswith("2h00")

@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from nightsky.clouds import Clouds
 from nightsky.night import Interval, Night
@@ -53,24 +53,26 @@ def judge(night: Night, clouds: Clouds) -> Verdict:
 
 def _longest(darkness: list[Interval], usable: Callable[[datetime], bool]) -> Interval | None:
     runs = [run for interval in darkness for run in _runs(interval, usable)]
-    return max(runs, key=lambda run: run.end - run.start, default=None)
+    return max(runs, key=_hours, default=None)
 
 
 def _runs(interval: Interval, usable: Callable[[datetime], bool]) -> Iterator[Interval]:
-    start, moment = None, interval.start
-    while moment < interval.end:
+    # In UTC: adding to a local time goes wrong on the nights when clocks change.
+    timezone = interval.start.tzinfo
+    start, moment, end = None, interval.start.astimezone(UTC), interval.end.astimezone(UTC)
+    while moment < end:
         if usable(moment):
             start = start or moment
         elif start:
-            yield Interval(start, moment)
+            yield Interval(start.astimezone(timezone), moment.astimezone(timezone))
             start = None
         moment += STEP
     if start:
-        yield Interval(start, interval.end)
+        yield Interval(start.astimezone(timezone), interval.end)
 
 
 def _hours(period: Interval | None) -> float:
-    return (period.end - period.start) / timedelta(hours=1) if period else 0
+    return (period.end.timestamp() - period.start.timestamp()) / 3600 if period else 0
 
 
 def _reasons(night: Night, clouds: Clouds, best: Interval | None, faint_moon: bool) -> list[str]:
@@ -81,7 +83,7 @@ def _reasons(night: Night, clouds: Clouds, best: Interval | None, faint_moon: bo
     amount = f"{low}%" if low == high else f"{low}–{high}%"
     when = "in the best period" if best else "during the night"
     if best:
-        minutes = round((best.end - best.start) / timedelta(minutes=1))
+        minutes = round(_hours(best) * 60)
         reasons = [f"{minutes // 60}h{minutes % 60:02} of usable dark sky."]
     else:
         reasons = ["No usable dark sky."]
