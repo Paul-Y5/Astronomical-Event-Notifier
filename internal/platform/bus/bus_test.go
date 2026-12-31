@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/paulo5/astro-notifier/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/models"
 )
 
 func mustReceive(t *testing.T, ch <-chan models.Notification) models.Notification {

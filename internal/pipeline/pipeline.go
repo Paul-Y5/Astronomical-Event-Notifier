@@ -12,9 +12,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/paulo5/astro-notifier/internal/detection"
-	"github.com/paulo5/astro-notifier/internal/models"
-	"github.com/paulo5/astro-notifier/internal/observation"
+	"github.com/Paul-Y5/lynceus/internal/detection"
+	"github.com/Paul-Y5/lynceus/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/observation"
 )
 
 // Publisher is the subset of the event bus the pipeline depends on. Keeping it

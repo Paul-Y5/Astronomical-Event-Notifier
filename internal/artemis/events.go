@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/models"
-	"github.com/paulo5/astro-notifier/internal/platform/clock"
+	"github.com/Paul-Y5/lynceus/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/platform/clock"
 )
 
 // Reminder cadence for an upcoming mission: monthly while it is far off,

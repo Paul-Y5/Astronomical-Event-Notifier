@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/observation"
+	"github.com/Paul-Y5/lynceus/internal/observation"
 )
 
 func grayFrame(seq int64, w, h int, draw func(*image.Gray)) observation.Frame {

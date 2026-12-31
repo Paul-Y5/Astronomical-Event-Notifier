@@ -33,8 +33,7 @@ go.work.sum
 *.db-shm
 
 # Built binaries
-/astro-notifier
-/astro-arm64
+/lynceus
 
 # Editor/IDE
 # .idea/

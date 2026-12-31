@@ -3,7 +3,7 @@ package notifier
 import (
 	"sync"
 
-	"github.com/paulo5/astro-notifier/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/models"
 )
 
 // Capturing is a Notifier test double that records everything it is sent.

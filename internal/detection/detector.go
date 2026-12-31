@@ -8,7 +8,7 @@ import (
 	"image"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/observation"
+	"github.com/Paul-Y5/lynceus/internal/observation"
 )
 
 // Candidate is a rule-based detection: a region of significant inter-frame

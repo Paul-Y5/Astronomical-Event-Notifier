@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/models"
 )
 
 const sunAPIURL = "https://api.sunrise-sunset.org/json"

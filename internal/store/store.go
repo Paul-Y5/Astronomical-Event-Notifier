@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/models"
 )
 
 // Event is a persisted notification: what was delivered, from where, and when.

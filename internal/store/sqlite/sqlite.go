@@ -11,7 +11,7 @@ import (
 
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
 
-	"github.com/paulo5/astro-notifier/internal/store"
+	"github.com/Paul-Y5/lynceus/internal/store"
 )
 
 // Store is a SQLite-backed store.Repository.

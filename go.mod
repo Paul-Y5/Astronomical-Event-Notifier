@@ -1,4 +1,4 @@
-module github.com/paulo5/astro-notifier
+module github.com/Paul-Y5/lynceus
 
 go 1.25.0
 

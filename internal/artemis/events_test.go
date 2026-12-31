@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/platform/clock"
+	"github.com/Paul-Y5/lynceus/internal/platform/clock"
 )
 
 // upcomingMission returns an Artemis-III-like mission targeting launchTarget.

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/models"
 )
 
 func TestEventFromNotification(t *testing.T) {

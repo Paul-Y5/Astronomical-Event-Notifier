@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/store"
+	"github.com/Paul-Y5/lynceus/internal/store"
 )
 
 func newTestStore(t *testing.T) *Store {

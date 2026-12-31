@@ -5,7 +5,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/models"
 )
 
 // annualShowers is the IMO calendar of major annual meteor showers.

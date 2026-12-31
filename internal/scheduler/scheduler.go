@@ -10,12 +10,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/api"
-	"github.com/paulo5/astro-notifier/internal/artemis"
-	"github.com/paulo5/astro-notifier/internal/config"
-	"github.com/paulo5/astro-notifier/internal/models"
-	"github.com/paulo5/astro-notifier/internal/platform/bus"
-	"github.com/paulo5/astro-notifier/internal/platform/clock"
+	"github.com/Paul-Y5/lynceus/internal/api"
+	"github.com/Paul-Y5/lynceus/internal/artemis"
+	"github.com/Paul-Y5/lynceus/internal/config"
+	"github.com/Paul-Y5/lynceus/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/platform/bus"
+	"github.com/Paul-Y5/lynceus/internal/platform/clock"
 )
 
 // Scheduler orchestrates periodic data fetching and publishes results to the

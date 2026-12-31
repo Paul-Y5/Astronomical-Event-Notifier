@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/models"
 )
 
 // Notifier is the port for delivering a notification to the user.

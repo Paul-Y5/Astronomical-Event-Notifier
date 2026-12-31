@@ -10,17 +10,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/config"
-	"github.com/paulo5/astro-notifier/internal/detection"
-	"github.com/paulo5/astro-notifier/internal/models"
-	"github.com/paulo5/astro-notifier/internal/notifier"
-	"github.com/paulo5/astro-notifier/internal/observation"
-	"github.com/paulo5/astro-notifier/internal/pipeline"
-	"github.com/paulo5/astro-notifier/internal/platform/bus"
-	"github.com/paulo5/astro-notifier/internal/platform/clock"
-	"github.com/paulo5/astro-notifier/internal/scheduler"
-	"github.com/paulo5/astro-notifier/internal/store"
-	"github.com/paulo5/astro-notifier/internal/store/sqlite"
+	"github.com/Paul-Y5/lynceus/internal/config"
+	"github.com/Paul-Y5/lynceus/internal/detection"
+	"github.com/Paul-Y5/lynceus/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/notifier"
+	"github.com/Paul-Y5/lynceus/internal/observation"
+	"github.com/Paul-Y5/lynceus/internal/pipeline"
+	"github.com/Paul-Y5/lynceus/internal/platform/bus"
+	"github.com/Paul-Y5/lynceus/internal/platform/clock"
+	"github.com/Paul-Y5/lynceus/internal/scheduler"
+	"github.com/Paul-Y5/lynceus/internal/store"
+	"github.com/Paul-Y5/lynceus/internal/store/sqlite"
 )
 
 func main() {

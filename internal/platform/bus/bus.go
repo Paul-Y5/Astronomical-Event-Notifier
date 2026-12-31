@@ -12,7 +12,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/paulo5/astro-notifier/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/models"
 )
 
 // Bus is the port for publishing and subscribing to notifications.

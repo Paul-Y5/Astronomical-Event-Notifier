@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulo5/astro-notifier/internal/detection"
-	"github.com/paulo5/astro-notifier/internal/models"
-	"github.com/paulo5/astro-notifier/internal/observation"
+	"github.com/Paul-Y5/lynceus/internal/detection"
+	"github.com/Paul-Y5/lynceus/internal/models"
+	"github.com/Paul-Y5/lynceus/internal/observation"
 )
 
 // captureBus is a concurrency-safe Publisher that records every notification.
