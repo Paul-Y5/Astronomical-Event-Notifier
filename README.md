@@ -99,6 +99,15 @@ down, with what would change them:
 satellites. The `observation`, `detection` and `pipeline` packages are an earlier Go prototype of
 it, with a simulated camera. No command uses them.
 
+## Known limitations
+
+- **Far north or south in summer:** when the sky never gets fully dark, `watch` can still suggest
+  looking for a planet on the evening of its opposition, although it may be hard or impossible to
+  see. An example is Helsinki in June. `tonight` is not affected: it answers "poor" and says that it
+  never gets fully dark.
+- **Hills and buildings** are not considered. Times assume a flat horizon at sea level.
+- **The estimated location** can be wrong, above all behind a VPN. Give the coordinates to be sure.
+
 ## What leaves your computer
 
 | Service | Receives | When |
