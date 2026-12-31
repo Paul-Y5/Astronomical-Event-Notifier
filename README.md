@@ -1,98 +1,124 @@
-# Astronomy Event Notifier
+# Lynceus
 
-A command-line application written in Go that periodically fetches real-time astronomy and weather data and delivers formatted notifications to the terminal.
+Is it worth going out tonight to look at the sky? And will you be told before something worth seeing
+happens?
 
-## Features
-
-- **Sunrise & Sunset** — retrieves sun times for a configurable location (Porto, Portugal by default)
-- **Meteor Shower Tracker** — checks for active and upcoming meteor showers based on the IMO annual calendar, with hemisphere visibility
-- **Concurrent Fetching** — queries multiple data sources in parallel using goroutines
-- **Periodic Polling** — uses `time.Ticker` for scheduled data updates
-- **Graceful Shutdown** — handles `SIGINT`/`SIGTERM` for clean exit
-- **Extensible Design** — modular structure makes it easy to add new data sources and notification channels
-
-## Tech Stack
-
-| Component     | Details                            |
-|---------------|------------------------------------|
-| Language      | Go 1.22+                          |
-| HTTP Client   | `net/http` (standard library)     |
-| JSON Parsing  | `encoding/json` (standard library)|
-| Concurrency   | Goroutines, `sync.WaitGroup`, channels |
-| Scheduling    | `time.Ticker`                     |
-| APIs          | Sunrise-Sunset.org, IMO Meteor Shower Calendar |
-
-## Project Structure
+Lynceus combines darkness, the Moon and the cloud forecast into one answer, and keeps running to
+warn you about visible passes of the space station, meteor showers, planets at their best and close
+asteroids. The name comes from the Accademia dei Lincei, whose member Galileo signed as "Linceo".
 
 ```
-astro-notifier/
-├── cmd/
-│   └── main.go              # Application entry point
-├── internal/
-│   ├── api/
-│   │   ├── weather.go        # Sunrise/Sunset API client
-│   │   └── meteor.go         # Meteor shower tracker
-│   ├── config/
-│   │   └── config.go         # Application configuration
-│   ├── models/
-│   │   └── models.go         # Shared data structures
-│   ├── notifier/
-│   │   └── notifier.go       # Notification delivery
-│   └── scheduler/
-│       └── scheduler.go      # Periodic polling orchestrator
-├── go.mod
-└── README.md
+$ lynceus tonight --lat 51.48 --lon 0 --timezone Europe/London
+51.48, 0.00, night of 31 Dec
+GOOD: 2h00 of usable dark sky, 23:34–01:34
+  Clouds 0% in the best period.
+  The Moon is down for part of the night.
+  Sunset 16:01, sunrise 08:06
+  Full darkness 18:04–06:02
+  Moon: last quarter, 38% lit, rises 02:01, sets 11:37
+Events
+  05:54  Quadrantids highest (64°); peak on 4 Jan, up to 80/hour in ideal conditions
+Weather data by Open-Meteo.com
 ```
 
-## How to Run
-
-```bash
-# Clone the repository
-git clone https://github.com/paulo5/astro-notifier.git
-cd astro-notifier
-
-# Run directly
-go run cmd/main.go
-
-# Or build and run
-go build -o astro-notifier cmd/main.go
-./astro-notifier
+```
+$ lynceus planets --year 2027 --lat 51.48 --lon 0 --timezone Europe/London
+51.48, 0.00, 2027
+  Mercury  no opposition      best  3 Nov 06:20, 11° high, SE, naked eye
+  Venus    no opposition      best  1 Jan 07:20, 20° high, S, naked eye
+  Mars     opposition 19 Feb  best 20 Feb 00:20, 54° high, S, naked eye
+  Jupiter  opposition 11 Feb  best 11 Feb 00:20, 54° high, S, naked eye
+  Saturn   opposition 18 Oct  best 18 Oct 00:50, 45° high, S, naked eye
+  Uranus   opposition 30 Nov  best 29 Nov 23:50, 60° high, S, binoculars
+  Neptune  opposition 28 Sep  best 28 Sep 01:00, 39° high, S, telescope
 ```
 
-Press `Ctrl+C` to stop the application gracefully.
+## Commands
 
-## Example Output
+| Command | What it does |
+|---|---|
+| `lynceus tonight` | A verdict for tonight, or for `--date`, with its reasons and events |
+| `lynceus planets` | Opposition and best night of the year for each planet, where you are |
+| `lynceus watch` | Keeps running and alerts in the terminal and on the desktop |
+| `lynceus history` | Alerts already sent |
+
+Without `--lat`, `--lon` and `--timezone`, the location is estimated from the IP address. If that
+fails, the command stops: there is never a default place. `--offline` uses no network at all.
+
+`watch` alerts once per event, also after a restart:
+
+- **Tonight:** 2 hours before sunset, if the night is good or fair.
+- **Space station:** 10 minutes before a visible pass.
+- **Meteor showers:** on the night of the peak, 30 minutes before the best time.
+- **Planets:** a week before an opposition or best night, and on that evening.
+- **Asteroids:** when one passes closer than the Moon.
+- **Artemis:** a monthly or weekly reminder, only with `--artemis`.
+
+A night is **good** with at least 2 hours in a row of full darkness, at most 30% clouds, and the
+Moon down or at most 25% lit. It is **fair** with 1 hour, or with 2 hours under up to 60% clouds.
+Without a forecast the answer is **unknown**, never a guess.
+
+## Install
+
+You need Linux (macOS should work but is untested), [Go](https://go.dev) 1.25 or newer and [uv](https://docs.astral.sh/uv/).
+Desktop alerts need `notify-send`; without it they appear only in the terminal.
+
+```sh
+git clone https://github.com/Paul-Y5/lynceus.git
+cd lynceus
+uv tool install ./nightsky
+go install ./cmd/lynceus
+```
+
+`NASA_API_KEY` is optional: a free key from [api.nasa.gov](https://api.nasa.gov) raises the request
+limit.
+
+## How it works
 
 ```
-===========================================
-       Astronomy Event Notifier
-===========================================
-
-2026/04/03 21:10:42 Using coordinates: 41.1579, -8.6291
-2026/04/03 21:10:42 Scheduler started — polling every 10s
-──────────────────────────────────────────────────
-[21:10:42] Sunrise & Sunset Times
-Source : Sunrise-Sunset API
-Details: Sunrise: 07:17 | Sunset: 20:12 | Day length: 12h 55m
-──────────────────────────────────────────────────
-
-──────────────────────────────────────────────────
-[21:10:42] Meteor Shower Status
-Source : IMO Annual Meteor Shower Calendar
-Details: Active: Lyrids (ZHR ~18, peak Apr 22) | Next: Eta Aquariids on May 6 (33 days away, ZHR ~50, visible from your location)
-──────────────────────────────────────────────────
+lynceus (Go)                            nightsky (Python)
+  commands, schedule, alert rules   →     Sun, Moon, darkness, meteors
+  asteroids, history, delivery      ←     space station, planets, clouds, verdict
+                                   JSON
 ```
 
-## Future Improvements
+Each part uses the language that suits it, and each choice has a cost. The decisions are written
+down, with what would change them:
 
-- **ISS tracking** — track the International Space Station position and proximity alerts
-- **Near-Earth asteroids** — integrate NASA NEO API for asteroid approach notifications
-- **Moon phase tracking** — notify about full moons, new moons, and eclipses
-- **Multiple notification channels** — add support for email, Slack, Discord, and desktop notifications
-- **Configuration file** — load settings from YAML/TOML instead of hard-coded defaults
-- **CLI flags** — accept latitude, longitude, and poll interval as command-line arguments
-- **Unit and integration tests** — add comprehensive test coverage with mocked HTTP responses
+1. [Go for the service](docs/decisions/0001-go-for-the-service.md)
+2. [Python for the calculations](docs/decisions/0002-python-for-the-calculations.md)
+3. [A process and JSON instead of a server](docs/decisions/0003-process-and-json.md)
+4. [Libraries for orbits, our own code for judgement](docs/decisions/0004-libraries-for-orbits.md)
+5. [Rust, planned for the camera](docs/decisions/0005-rust-for-the-camera.md)
 
-## License
+`contract/` holds the JSON Schema and samples that both languages are tested against.
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+**Planned, not built yet:** a detector in Rust that watches a real camera for meteors and
+satellites. The `observation`, `detection` and `pipeline` packages are an earlier Go prototype of
+it, with a simulated camera. No command uses them.
+
+## What leaves your computer
+
+| Service | Receives | When |
+|---|---|---|
+| [ipinfo.io](https://ipinfo.io) | Your IP address | Only without coordinates |
+| [Open-Meteo](https://open-meteo.com) | Coordinates rounded to about 1 km | Cloud forecast |
+| [CelesTrak](https://celestrak.org) | Nothing about you beyond the request | Station orbit, about once a day |
+| [NASA NeoWs](https://api.nasa.gov) | Your API key, if set | Asteroids |
+
+## Development
+
+```sh
+go test ./...
+uv run --directory nightsky pytest -q
+```
+
+To use nightsky without installing it, set `LYNCEUS_NIGHTSKY` to `nightsky/.venv/bin/nightsky`.
+
+## Credits
+
+Weather data by [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Orbital data from CelesTrak.
+Asteroids from NASA. Meteor showers from the International Meteor Organization. Positions
+calculated with [Skyfield](https://rhodesmill.org/skyfield/) and JPL's DE421 ephemeris.
+
+MIT License; see [LICENSE](LICENSE).
