@@ -1,0 +1,30 @@
+[project]
+name = "nightsky"
+version = "0.1.0"
+description = "Tonight's sky for astrophotography, computed locally from the current location"
+requires-python = ">=3.12"
+dependencies = [
+    "skyfield>=1.55",
+    # Ships the DE421 ephemeris (1900-2050) in the package: nothing is downloaded at run time.
+    "skyfield-data>=7.0",
+]
+
+[project.scripts]
+nightsky = "nightsky.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["nightsky"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
