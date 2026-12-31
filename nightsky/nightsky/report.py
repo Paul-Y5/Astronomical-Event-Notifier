@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+from nightsky.brightness import BrightnessUnavailable, describe
 from nightsky.clouds import Clouds
 from nightsky.horizon import FLAT, Horizon, HorizonUnavailable
 from nightsky.iss import ISSUnavailable, Pass
@@ -18,6 +19,7 @@ def night_report(
     clouds: Clouds,
     iss: list[Pass] | ISSUnavailable,
     horizon: Horizon | HorizonUnavailable,
+    brightness: float | BrightnessUnavailable,
     since: datetime | None = None,
 ) -> dict:
     """The night at now. With since, the verdict ignores what came before it."""
@@ -55,6 +57,7 @@ def night_report(
             "passes": [] if missing else [_pass(p) for p in iss],
         },
         "horizon": _horizon(horizon),
+        "sky_brightness": _brightness(brightness),
         "showers": [
             {
                 "name": s.name,
@@ -105,6 +108,16 @@ def _horizon(horizon: Horizon | HorizonUnavailable) -> dict:
         return {"status": "unavailable", "reason": str(horizon), "hills": []}
     hills = [{"direction": d, "altitude": a} for d, a in horizon.by_direction().items()]
     return {"status": "ok", "reason": None, "hills": hills}
+
+
+def _brightness(brightness: float | BrightnessUnavailable) -> dict:
+    known = not isinstance(brightness, BrightnessUnavailable)
+    return {
+        "status": "ok" if known else "unavailable",
+        "reason": None if known else str(brightness),
+        "magnitude": brightness if known else None,
+        "description": describe(brightness) if known else None,
+    }
 
 
 def _pass(p: Pass) -> dict:

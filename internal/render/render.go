@@ -21,8 +21,9 @@ const (
 )
 
 // Night writes the report for one night. near holds the asteroids passing
-// closer than the Moon; neoErr says why they are unknown.
-func Night(w io.Writer, r *nightsky.NightReport, near []neo.Asteroid, neoErr error) {
+// closer than the Moon; neoErr says why they are unknown. bortle is the class
+// that the user gave for the place, or 0.
+func Night(w io.Writer, r *nightsky.NightReport, near []neo.Asteroid, neoErr error, bortle int) {
 	zone := r.Location.Zone()
 	in := func(t time.Time, layout string) string { return t.In(zone).Round(time.Minute).Format(layout) }
 	period := func(i nightsky.Interval) string {
@@ -68,6 +69,7 @@ func Night(w io.Writer, r *nightsky.NightReport, near []neo.Asteroid, neoErr err
 	}
 	fmt.Fprintf(w, "  %s\n", moon)
 	fmt.Fprintf(w, "  %s\n", hills(r.Horizon))
+	fmt.Fprintf(w, "  %s\n", brightness(r.SkyBrightness, bortle))
 
 	type event struct {
 		at   time.Time
@@ -137,6 +139,18 @@ func hills(h nightsky.Horizon) string {
 		return "Hills: none in the way"
 	}
 	return "Hills: " + strings.Join(high, ", ")
+}
+
+// brightness never turns the atlas into a Bortle class, as its author asks.
+func brightness(b nightsky.SkyBrightness, bortle int) string {
+	text := fmt.Sprintf("Sky brightness: unavailable (%s)", deref(b.Reason))
+	if b.Magnitude != nil {
+		text = fmt.Sprintf("Sky brightness: %.1f mag/arcsec² straight up, %s", *b.Magnitude, deref(b.Description))
+	}
+	if bortle != 0 {
+		text += fmt.Sprintf("; Bortle %d, given by you", bortle)
+	}
+	return text
 }
 
 // History writes past alerts, in the computer's time zone.

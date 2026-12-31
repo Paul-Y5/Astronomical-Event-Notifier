@@ -10,13 +10,14 @@ asteroids. The name comes from the Accademia dei Lincei, whose member Galileo si
 ```
 $ lynceus tonight --lat 51.48 --lon 0 --timezone Europe/London
 51.48, 0.00, night of 31 Dec
-FAIR: 3h00 of usable dark sky, 21:34–00:34
+FAIR: 5h00 of usable dark sky, 19:34–00:34
   Clouds 9–52% in the best period.
   The Moon is down for part of the night.
   Sunset 16:01, sunrise 08:06
   Full darkness 18:04–06:02
   Moon: last quarter, 38% lit, rises 02:01, sets 11:37
   Hills: NE 2°, E 6°, SE 5°, S 4°, SW 4°
+  Sky brightness: 17.9 mag/arcsec² straight up, city sky
 Events
   05:54  Quadrantids highest (64°); peak on 4 Jan, up to 80/hour in ideal conditions
 Weather data by Open-Meteo.com
@@ -67,6 +68,11 @@ count only while they are above the hills, and the best night of each planet is 
 see it. In the deep valley of Lauterbrunnen, in Switzerland, Mercury "never clears the horizon in a
 dark sky" in 2027. The first time in a new place takes a few seconds more; then it is saved.
 
+**Sky brightness** says how much artificial light there is, from David Lorenz's light pollution
+atlas. It is in mag/arcsec², the unit of sky quality meters: about 22 is a natural sky and 17 a big
+city. It does not change the verdict. It is not the Bortle scale, which is judged by eye over the
+whole sky; if you know the class of your place, `tonight --bortle 4` shows it beside the atlas.
+
 ## Install
 
 You need Linux (macOS should work but is untested), [Go](https://go.dev) 1.25 or newer and [uv](https://docs.astral.sh/uv/).
@@ -87,7 +93,8 @@ limit.
 ```
 lynceus (Go)                            nightsky (Python)
   commands, schedule, alert rules   →     Sun, Moon, darkness, meteors
-  asteroids, history, delivery      ←     space station, planets, hills, clouds, verdict
+  asteroids, history, delivery      ←     space station, planets, hills, clouds,
+                                          sky brightness, verdict
                                    JSON
 ```
 
@@ -100,6 +107,7 @@ down, with what would change them:
 4. [Libraries for orbits, our own code for judgement](docs/decisions/0004-libraries-for-orbits.md)
 5. [Rust, planned for the camera](docs/decisions/0005-rust-for-the-camera.md)
 6. [Elevation maps for the hills](docs/decisions/0006-elevation-maps-for-the-hills.md)
+7. [Sky brightness, not a Bortle class](docs/decisions/0007-sky-brightness-not-bortle.md)
 
 `contract/` holds the JSON Schema and samples that both languages are tested against.
 
@@ -115,7 +123,10 @@ it, with a simulated camera. No command uses them.
   never gets fully dark.
 - **Buildings and trees** are not in the elevation maps. The maps also smooth sharp peaks: from
   Zermatt, the Matterhorn comes out 1° too low.
-- **Hills need your coordinates.** An estimated location can be kilometres away, in another valley.
+- **Hills and sky brightness need your coordinates.** An estimated location can be kilometres away,
+  in another valley or in the middle of a city.
+- **Sky brightness is a model** of the point straight up, from satellite data of 2025. Lights near you
+  can make it worse, and it covers only 65° S to 75° N.
 - **Sunset, moonrise and meteor showers** ignore hills. A hill does not make the sky darker, and
   meteors appear all over it.
 - **The estimated location** can be wrong, above all behind a VPN. Give the coordinates to be sure.
@@ -127,6 +138,7 @@ it, with a simulated camera. No command uses them.
 | [ipinfo.io](https://ipinfo.io) | Your IP address | Only without coordinates |
 | [Open-Meteo](https://open-meteo.com) | Coordinates rounded to about 1 km | Cloud forecast |
 | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) | Which map squares are around you, the smallest under 10 km wide | Once for each place, only with coordinates |
+| [Light pollution atlas](https://djlorenz.github.io/astronomy/lp/) | Which 5° by 5° map square you are in | Once for each place, only with coordinates |
 | [CelesTrak](https://celestrak.org) | Nothing about you beyond the request | Station orbit, about once a day |
 | [NASA NeoWs](https://api.nasa.gov) | Your API key, if set | Asteroids |
 
@@ -143,7 +155,9 @@ To use nightsky without installing it, set `LYNCEUS_NIGHTSKY` to `nightsky/.venv
 
 Weather data by [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Orbital data from CelesTrak.
 Asteroids from NASA. Terrain from
-Mapzen's Terrain Tiles; [NOTICE.md](NOTICE.md) credits their sources. Meteor showers from the International Meteor Organization. Positions
+Mapzen's Terrain Tiles; [NOTICE.md](NOTICE.md) credits their sources. Sky
+brightness from the [light pollution atlas](https://djlorenz.github.io/astronomy/lp/) by David
+Lorenz. Meteor showers from the International Meteor Organization. Positions
 calculated with [Skyfield](https://rhodesmill.org/skyfield/) and JPL's DE421 ephemeris.
 
 MIT License; see [LICENSE](LICENSE).

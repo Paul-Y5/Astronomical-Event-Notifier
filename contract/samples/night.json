@@ -209,6 +209,12 @@
       }
     ]
   },
+  "sky_brightness": {
+    "status": "ok",
+    "reason": null,
+    "magnitude": 20.8,
+    "description": "rural sky"
+  },
   "showers": [
     {
       "name": "Quadrantids",

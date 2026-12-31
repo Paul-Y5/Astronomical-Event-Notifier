@@ -6,6 +6,7 @@ GOOD: 7h20 of usable dark sky, 18:55–02:15
   Full darkness 18:55–06:20
   Moon: last quarter, 38% lit, rises 02:12
   Hills: E 14°
+  Sky brightness: 20.8 mag/arcsec² straight up, rural sky
 Events
   05:42  ISS, 2 min, up to 28°, SE → SE
   06:15  Quadrantids highest (58°); peak on 4 Jan, up to 80/hour in ideal conditions

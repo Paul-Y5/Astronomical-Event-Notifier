@@ -49,6 +49,14 @@ func TestTonight(t *testing.T) {
 	}
 }
 
+func TestTonightShowsTheGivenBortleClass(t *testing.T) {
+	fakeNightsky(t, sample(t, "night.json"))
+	code, out, errs := execute(append([]string{"tonight", "--offline", "--bortle", "4"}, place...)...)
+	if code != 0 || !strings.Contains(out, "Bortle 4, given by you") || errs != "" {
+		t.Errorf("code %d\n%s\n%s", code, out, errs)
+	}
+}
+
 func TestPlanets(t *testing.T) {
 	fakeNightsky(t, `case "$*" in *--planets=2027*) `+sample(t, "planets.json")+`;; *) echo "bad: $*" >&2; exit 1;; esac`)
 	code, out, errs := execute("planets", "--year", "2027")
@@ -67,6 +75,9 @@ func TestWrongUse(t *testing.T) {
 		{"tonight", "--offline"},
 		{"tonight", "--date", "tomorrow"},
 		{"tonight", "extra"},
+		{"tonight", "--bortle", "0"},
+		{"tonight", "--bortle", "10"},
+		{"tonight", "--bortle", "dark"},
 		{"history", "--limit", "0"},
 		{"history", "extra"},
 	} {

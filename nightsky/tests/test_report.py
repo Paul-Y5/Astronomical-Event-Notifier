@@ -4,10 +4,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from helpers import AVEIRO, PORTO, TROMSO, at, fails, forecast, hill, replies, terrain
+from helpers import AVEIRO, PORTO, TROMSO, at, fails, forecast, hill, light_map, replies, terrain
 from jsonschema import Draft202012Validator
 
 from nightsky.__main__ import main
+from nightsky.brightness import BrightnessUnavailable
 from nightsky.clouds import Clouds, fetch_clouds
 from nightsky.horizon import FLAT, Horizon, HorizonUnavailable
 from nightsky.iss import ISSUnavailable, visible_passes
@@ -59,7 +60,7 @@ def sample_night():
     bounds = night_bounds(AVEIRO, NOW)
     clouds = fetch_clouds(AVEIRO, bounds, forecast([20] * 48))
     iss = visible_passes(AVEIRO, bounds, ELEMENTS, hills())
-    return night_report(AVEIRO, NOW, clouds, iss, hills())
+    return night_report(AVEIRO, NOW, clouds, iss, hills(), 20.8)
 
 
 def test_night_matches_schema_and_sample():
@@ -78,18 +79,22 @@ def test_planets_match_schema_and_sample():
 
 def test_missing_sources_still_give_a_valid_report():
     clouds, iss = Clouds([], "no network"), ISSUnavailable("no network")
-    report = night_report(AVEIRO, NOW, clouds, iss, HorizonUnavailable("no network"))
+    dark = BrightnessUnavailable("no network")
+    report = night_report(AVEIRO, NOW, clouds, iss, HorizonUnavailable("no network"), dark)
     validate(report, "night")
     assert report["verdict"]["value"] == "unknown"
     assert report["iss"] == {"status": "unavailable", "reason": "no network", "passes": []}
     assert report["clouds"] == {"status": "unavailable", "reason": "no network", "hourly": []}
     assert report["horizon"] == {"status": "unavailable", "reason": "no network", "hills": []}
+    assert report["sky_brightness"] == {
+        "status": "unavailable", "reason": "no network", "magnitude": None, "description": None
+    }  # fmt: skip
 
 
 def test_midnight_sun_gives_a_valid_report():
 
     now = at(TROMSO, 2026, 6, 21, 15)
-    report = night_report(TROMSO, now, Clouds([], "no network"), [], FLAT)
+    report = night_report(TROMSO, now, Clouds([], "no network"), [], FLAT, 20.8)
     validate(report, "night")
     assert report["sun"] == {"sets": None, "rises": None}
     assert report["verdict"]["value"] == "poor"
@@ -113,6 +118,8 @@ def test_offline_makes_no_request(capsys, cache):
 
 def test_command_puts_the_sources_together(capsys, cache):
     def open_url(url, timeout):
+        if "djlorenz" in url:
+            return light_map(lambda rows, columns: 200)(url, timeout)
         if "elevation-tiles" in url:
             return terrain(hill(AVEIRO, east_km=10))(url, timeout)
         reply = replies([ELEMENTS]) if "celestrak" in url else forecast([20] * 48)
@@ -127,6 +134,7 @@ def test_command_puts_the_sources_together(capsys, cache):
     assert abs(datetime.now(UTC) - generated) < timedelta(minutes=5)
     assert cache.exists()
     assert {h["direction"]: h["altitude"] for h in report["horizon"]["hills"]}["E"] == 6
+    assert report["sky_brightness"]["magnitude"] == 21.12
 
 
 def test_planets_command_uses_the_terrain(capsys, cache):
