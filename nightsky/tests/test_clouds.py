@@ -1,3 +1,4 @@
+import io
 from datetime import UTC, datetime
 from urllib.error import HTTPError
 
@@ -11,7 +12,7 @@ NIGHT = Interval(at(AVEIRO, 2026, 12, 31, 12, 40), at(AVEIRO, 2027, 1, 1, 12, 40
 
 
 def out_of_range(url, timeout):
-    raise HTTPError(url, 400, "Bad Request", None, None)
+    raise HTTPError(url, 400, "Bad Request", None, io.BytesIO())
 
 
 def test_uses_the_nearest_hour():
