@@ -20,8 +20,8 @@ arcsecond with a short description. A Bortle class appears only when the user gi
 - **Privacy and cost:** no key, and the service sees only a 5° by 5° square. Each place is
   downloaded once.
 
-Our reading of the format gives the same values as the atlas's own page in six cities on four
-continents.
+Our reading of the format gives the same values as the atlas's own page in six places in
+Europe, North America and Oceania.
 
 ## Costs
 
