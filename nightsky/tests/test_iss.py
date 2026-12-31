@@ -37,9 +37,11 @@ def test_low_passes_are_left_out(day):
     assert visible_passes(AVEIRO, night(2027, 1, day), ELEMENTS) == []
 
 
-@pytest.mark.parametrize("date", [(2026, 10, 24), (2027, 3, 27)])
-def test_passes_do_not_depend_on_clock_changes(date):
-    elements = {**ELEMENTS, "EPOCH": "{}-{:02}-{:02}T12:00:00".format(*date)}
+# Orbits turned so that there is a pass after the clocks change.
+@pytest.mark.parametrize("date, node", [((2026, 10, 24), 330), ((2027, 3, 27), 120)])
+def test_passes_do_not_depend_on_clock_changes(date, node):
+    epoch = "{}-{:02}-{:02}T12:00:00".format(*date)
+    elements = {**ELEMENTS, "EPOCH": epoch, "RA_OF_ASC_NODE": node}
     winter_time = Location(AVEIRO.latitude, AVEIRO.longitude, "UTC")
     now = datetime(*date, 15, tzinfo=UTC)
     local, utc = (
