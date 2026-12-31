@@ -5,6 +5,9 @@ from http.client import IncompleteRead
 from urllib.error import URLError
 from zoneinfo import ZoneInfo
 
+import numpy as np
+from PIL import Image
+
 from nightsky.night import Location
 
 AVEIRO = Location(40.64, -8.65, "Europe/Lisbon")
@@ -41,3 +44,36 @@ def forecast(values, first="2026-12-31T00:00"):
     values = list(values)
     times = [f"{start + timedelta(hours=i):%Y-%m-%dT%H:%M}" for i in range(len(values))]
     return replies({"hourly": {"time": times, "cloud_cover": values}})
+
+
+def terrain(elevation):
+    """A tile service for an invented land: elevation(latitudes, longitudes) gives the metres."""
+
+    def open_url(url, timeout):
+        z, x, y = (int(part) for part in url.removesuffix(".png").split("/")[-3:])
+        size = 256 * 2**z
+        column, row = np.meshgrid(x * 256 + np.arange(256) + 0.5, y * 256 + np.arange(256) + 0.5)
+        latitudes = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * row / size))))
+        metres = np.broadcast_to(elevation(latitudes, column / size * 360 - 180), (256, 256))
+        value = np.round((metres + 32768) * 256).astype(int)
+        pixels = np.stack([value >> 16, value >> 8 & 255, value & 255], axis=-1).astype(np.uint8)
+        image = io.BytesIO()
+        Image.fromarray(pixels).save(image, "PNG")
+        image.seek(0)
+        return image
+
+    return open_url
+
+
+def hill(location, east_km=0, north_km=0, height=1000, radius_km=2, ground=100):
+    """Flat land with one round, flat-topped hill, placed relative to the location."""
+    shrink = np.cos(np.radians(location.latitude))
+    latitude = location.latitude + north_km / 111.2
+    longitude = location.longitude + east_km / 111.2 / shrink
+
+    def elevation(latitudes, longitudes):
+        east = ((longitudes - longitude + 180) % 360 - 180) * 111.2 * shrink
+        north = (latitudes - latitude) * 111.2
+        return np.where(np.hypot(east, north) < radius_km, height, ground)
+
+    return elevation

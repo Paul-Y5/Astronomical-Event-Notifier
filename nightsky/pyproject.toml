@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Tonight's sky for astrophotography, computed locally from the current location"
 requires-python = ">=3.12"
 dependencies = [
+    "pillow>=11",
     "skyfield>=1.55",
     # Ships the DE421 ephemeris (1900-2050) in the package: nothing is downloaded at run time.
     "skyfield-data>=7.0",

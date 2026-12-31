@@ -8,6 +8,7 @@
     "generated_at",
     "year",
     "location",
+    "horizon",
     "planets"
   ],
   "properties": {
@@ -22,6 +23,26 @@
     },
     "location": {
       "$ref": "#/$defs/location"
+    },
+    "horizon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason", "hills"],
+      "properties": {
+        "status": {"enum": ["ok", "unavailable"]},
+        "reason": {"type": ["string", "null"]},
+        "hills": {
+          "description": "The highest hill around each compass direction, clockwise from north; empty when unavailable",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["direction", "altitude"],
+            "properties": {"direction": {"$ref": "#/$defs/direction"}, "altitude": {"$ref": "#/$defs/altitude"}}
+          }
+        }
+      }
     },
     "planets": {
       "type": "array",

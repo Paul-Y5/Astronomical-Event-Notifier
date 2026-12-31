@@ -174,10 +174,8 @@ func planetEvents(p nightsky.Planet, zone *time.Location) []planetEvent {
 				p.Best.At.In(zone).Format("2 Jan 15:04"), p.Best.Altitude, p.Best.Direction, p.Instrument)}
 	}
 	switch {
-	case opposition == nil && best == nil:
-		return nil
 	case best == nil:
-		return []planetEvent{*opposition}
+		return nil // it is never seen from here, not even at opposition
 	case opposition == nil:
 		best.text = p.Name + ": " + strings.ToLower(best.text[:1]) + best.text[1:]
 		return []planetEvent{*best}

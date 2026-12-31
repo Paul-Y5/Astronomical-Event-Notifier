@@ -16,6 +16,7 @@ import numpy as np
 from skyfield.api import EarthSatellite, wgs84
 
 from nightsky.fetch import read_json
+from nightsky.horizon import COMPASS, FLAT, Horizon
 from nightsky.night import Interval, Location, _altitude, _observer, _sky
 
 SERVICE = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=JSON"
@@ -25,7 +26,6 @@ SUN_BELOW = -6
 REFRESH = timedelta(hours=24)
 MAX_AGE = timedelta(days=7)
 STEP = timedelta(seconds=10)
-COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 
 class ISSUnavailable(Exception):
@@ -90,7 +90,9 @@ def _epoch(elements: dict) -> datetime:
     return datetime.fromisoformat(elements["EPOCH"]).replace(tzinfo=UTC)
 
 
-def visible_passes(location: Location, night: Interval, elements: dict) -> list[Pass]:
+def visible_passes(
+    location: Location, night: Interval, elements: dict, horizon: Horizon = FLAT
+) -> list[Pass]:
     middle = night.start + (night.end - night.start) / 2
     if abs(middle - _epoch(elements)) > MAX_AGE:
         raise ISSUnavailable("ISS orbital data is only valid within 7 days of this night")
@@ -115,12 +117,18 @@ def visible_passes(location: Location, night: Interval, elements: dict) -> list[
         & (_altitude(_observer(location), ephemeris["Sun"], t) < SUN_BELOW)
     )
 
+    clear = altitudes.degrees > horizon.at(azimuths.degrees)
+
     timezone = ZoneInfo(location.timezone)
     changes = np.flatnonzero(np.diff(np.concatenate(([0], visible.astype(np.int8), [0]))))
     passes = []
     for first, after in zip(changes[::2], changes[1::2], strict=True):
-        last = after - 1
-        top = first + int(np.argmax(altitudes.degrees[first:after]))
+        # A hill in the middle does not make it two passes.
+        seen = first + np.flatnonzero(clear[first:after])
+        if not len(seen):
+            continue
+        first, last = seen[0], seen[-1]
+        top = seen[np.argmax(altitudes.degrees[seen])]
         if altitudes.degrees[top] >= LISTED_ALTITUDE:
             passes.append(
                 Pass(

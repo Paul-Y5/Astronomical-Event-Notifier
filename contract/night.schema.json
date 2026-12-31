@@ -3,7 +3,7 @@
   "title": "Night report, printed by nightsky --json",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "generated_at", "night_of", "night", "location", "sun", "darkness", "moon", "moonless", "clouds", "verdict", "iss", "showers"],
+  "required": ["schema_version", "generated_at", "night_of", "night", "location", "sun", "darkness", "moon", "moonless", "clouds", "verdict", "iss", "horizon", "showers"],
   "properties": {
     "schema_version": {"const": 1},
     "generated_at": {"$ref": "#/$defs/time"},
@@ -78,6 +78,26 @@
               "from": {"$ref": "#/$defs/direction"},
               "to": {"$ref": "#/$defs/direction"}
             }
+          }
+        }
+      }
+    },
+    "horizon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason", "hills"],
+      "properties": {
+        "status": {"enum": ["ok", "unavailable"]},
+        "reason": {"type": ["string", "null"]},
+        "hills": {
+          "description": "The highest hill around each compass direction, clockwise from north; empty when unavailable",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["direction", "altitude"],
+            "properties": {"direction": {"$ref": "#/$defs/direction"}, "altitude": {"$ref": "#/$defs/altitude"}}
           }
         }
       }

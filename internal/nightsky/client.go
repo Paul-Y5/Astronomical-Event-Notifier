@@ -47,7 +47,7 @@ func Find() (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("nightsky was not found; install it with \"uv tool install ./nightsky\" or set LYNCEUS_NIGHTSKY: %w", err)
 	}
-	return &Client{Path: path, Timeout: time.Minute}, nil
+	return &Client{Path: path, Timeout: 2 * time.Minute}, nil
 }
 
 // Night returns the report for one night.

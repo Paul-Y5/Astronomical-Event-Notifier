@@ -28,6 +28,8 @@ type fakeSky struct {
 	err    error
 	nights int
 	years  []int
+	// planets, if set, is returned for every year.
+	planets *nightsky.PlanetsReport
 }
 
 func (f *fakeSky) Night(context.Context, nightsky.Options) (*nightsky.NightReport, error) {
@@ -37,7 +39,10 @@ func (f *fakeSky) Night(context.Context, nightsky.Options) (*nightsky.NightRepor
 
 func (f *fakeSky) Planets(_ context.Context, _ nightsky.Options, year int) (*nightsky.PlanetsReport, error) {
 	f.years = append(f.years, year)
-	return &nightsky.PlanetsReport{Year: year}, f.err
+	if f.planets != nil {
+		return f.planets, f.err
+	}
+	return &nightsky.PlanetsReport{Year: year, Horizon: nightsky.Horizon{Status: "ok"}}, f.err
 }
 
 type fakeAsteroids struct {
@@ -323,5 +328,28 @@ func TestWrongArgumentsStopWatch(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("kept running with arguments that can never work")
+	}
+}
+
+func TestPlanetsAreRecalculatedWhenTheHillsBecomeKnown(t *testing.T) {
+	b := newBench(t, afternoon, 8)
+	known := b.sky.report.Horizon
+	b.sky.report.Horizon = nightsky.Horizon{Status: "unavailable"}
+	b.sky.planets = &nightsky.PlanetsReport{Horizon: b.sky.report.Horizon}
+	b.tickAfter(0)
+	before := len(b.sky.years)
+	b.tickAfter(time.Hour)
+	if len(b.sky.years) != before {
+		t.Error("recalculated although nothing is new")
+	}
+	b.sky.report.Horizon, b.sky.planets = known, &nightsky.PlanetsReport{Horizon: known}
+	b.tickAfter(time.Hour)
+	if len(b.sky.years) == before {
+		t.Error("still uses planets calculated without the hills")
+	}
+	before = len(b.sky.years)
+	b.tickAfter(time.Hour)
+	if len(b.sky.years) != before {
+		t.Error("recalculated again")
 	}
 }

@@ -61,8 +61,22 @@ func TestPlanets(t *testing.T) {
 func TestPlanetThatIsNeverSeen(t *testing.T) {
 	var out bytes.Buffer
 	Planets(&out, &nightsky.PlanetsReport{Planets: []nightsky.Planet{{Name: "Mercury"}}})
-	if !strings.Contains(out.String(), "never high enough in a dark sky") {
+	if !strings.Contains(out.String(), "never clears the horizon in a dark sky") {
 		t.Errorf("got %q", out.String())
+	}
+}
+
+func TestHillsNotConsideredIsSaid(t *testing.T) {
+	reason := "the location is only estimated; give coordinates"
+	unknown := nightsky.Horizon{Status: "unavailable", Reason: &reason}
+	report := night(t)
+	report.Horizon = unknown
+	var planets bytes.Buffer
+	Planets(&planets, &nightsky.PlanetsReport{Horizon: unknown})
+	for _, got := range []string{text(report, nil, nil), planets.String()} {
+		if !strings.Contains(got, "Hills: not considered (the location is only estimated; give coordinates)\n") {
+			t.Errorf("got:\n%s", got)
+		}
 	}
 }
 

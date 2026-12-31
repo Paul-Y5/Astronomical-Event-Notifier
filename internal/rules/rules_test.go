@@ -203,7 +203,7 @@ func TestDistantOppositionAndBestNightAreSeparate(t *testing.T) {
 func TestDaytimeOppositionIsAnnouncedThatEvening(t *testing.T) {
 	r := night(t)
 	opposition := r.Night.Start.Add(30 * time.Minute)
-	s := State{Night: r, Planets: only(nightsky.Planet{Name: "Mars", Opposition: &opposition})}
+	s := State{Night: r, Planets: only(nightsky.Planet{Name: "Mars", Opposition: &opposition, Best: &nightsky.Best{At: opposition.AddDate(0, 0, 30)}})}
 	expect(t, "evening", due(r.Sun.Sets.Add(-2*time.Hour), s, PlanetTonight), 1)
 }
 
@@ -257,6 +257,20 @@ func TestTolerance(t *testing.T) {
 	} {
 		if got := Tolerance(kind); got != want {
 			t.Errorf("Tolerance(%s) = %v, want %v", kind, got, want)
+		}
+	}
+}
+
+func TestPlanetThatIsNeverSeenIsNotAnnounced(t *testing.T) {
+	opposition := time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC)
+	hidden := &nightsky.PlanetsReport{Planets: []nightsky.Planet{{Name: "Saturn", Opposition: &opposition}}}
+	for _, now := range []time.Time{opposition.Add(-5 * 24 * time.Hour), opposition.Add(-time.Hour)} {
+		report := &nightsky.NightReport{}
+		load(t, "night.json", report)
+		for _, n := range Due(now, State{Night: report, Planets: []*nightsky.PlanetsReport{hidden}}) {
+			if n.Subject == "Saturn" {
+				t.Errorf("at %s: %s", now, n.Title)
+			}
 		}
 	}
 }

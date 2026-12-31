@@ -2,12 +2,14 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pytest
-from helpers import AVEIRO, PORTO, TROMSO, at, fails, forecast, replies
+from helpers import AVEIRO, PORTO, TROMSO, at, fails, forecast, hill, replies, terrain
 from jsonschema import Draft202012Validator
 
 from nightsky.__main__ import main
 from nightsky.clouds import Clouds, fetch_clouds
+from nightsky.horizon import FLAT, Horizon, HorizonUnavailable
 from nightsky.iss import ISSUnavailable, visible_passes
 from nightsky.night import night_bounds
 from nightsky.report import night_report, planets_report
@@ -47,10 +49,17 @@ def assert_same(actual, expected, path="report"):
         assert actual == expected, path
 
 
+def hills():
+    altitudes = np.zeros(360)
+    altitudes[80:101] = 14  # a hill in the east
+    return Horizon(altitudes)
+
+
 def sample_night():
     bounds = night_bounds(AVEIRO, NOW)
     clouds = fetch_clouds(AVEIRO, bounds, forecast([20] * 48))
-    return night_report(AVEIRO, NOW, clouds, visible_passes(AVEIRO, bounds, ELEMENTS))
+    iss = visible_passes(AVEIRO, bounds, ELEMENTS, hills())
+    return night_report(AVEIRO, NOW, clouds, iss, hills())
 
 
 def test_night_matches_schema_and_sample():
@@ -62,23 +71,25 @@ def test_night_matches_schema_and_sample():
 
 
 def test_planets_match_schema_and_sample():
-    report = planets_report(PORTO, 2027, NOW)
+    report = planets_report(PORTO, 2027, NOW, FLAT)
     validate(report, "planets")
     assert_same(report, sample("planets"))
 
 
 def test_missing_sources_still_give_a_valid_report():
-    report = night_report(AVEIRO, NOW, Clouds([], "no network"), ISSUnavailable("no network"))
+    clouds, iss = Clouds([], "no network"), ISSUnavailable("no network")
+    report = night_report(AVEIRO, NOW, clouds, iss, HorizonUnavailable("no network"))
     validate(report, "night")
     assert report["verdict"]["value"] == "unknown"
     assert report["iss"] == {"status": "unavailable", "reason": "no network", "passes": []}
     assert report["clouds"] == {"status": "unavailable", "reason": "no network", "hourly": []}
+    assert report["horizon"] == {"status": "unavailable", "reason": "no network", "hills": []}
 
 
 def test_midnight_sun_gives_a_valid_report():
 
     now = at(TROMSO, 2026, 6, 21, 15)
-    report = night_report(TROMSO, now, Clouds([], "no network"), [])
+    report = night_report(TROMSO, now, Clouds([], "no network"), [], FLAT)
     validate(report, "night")
     assert report["sun"] == {"sets": None, "rises": None}
     assert report["verdict"]["value"] == "poor"
@@ -102,6 +113,8 @@ def test_offline_makes_no_request(capsys, cache):
 
 def test_command_puts_the_sources_together(capsys, cache):
     def open_url(url, timeout):
+        if "elevation-tiles" in url:
+            return terrain(hill(AVEIRO, east_km=10))(url, timeout)
         reply = replies([ELEMENTS]) if "celestrak" in url else forecast([20] * 48)
         return reply(url, timeout)
 
@@ -113,13 +126,23 @@ def test_command_puts_the_sources_together(capsys, cache):
     generated = datetime.fromisoformat(report["generated_at"])
     assert abs(datetime.now(UTC) - generated) < timedelta(minutes=5)
     assert cache.exists()
+    assert {h["direction"]: h["altitude"] for h in report["horizon"]["hills"]}["E"] == 6
 
 
-def test_planets_command(capsys):
+def test_planets_command_uses_the_terrain(capsys, cache):
+    everywhere = terrain(hill(AVEIRO, east_km=0.5, radius_km=0.45, height=9000))
+    assert main([*COORDINATES, "--json", "--planets", "2027"], open_url=everywhere) == 0
+    report = json.loads(capsys.readouterr().out)
+    validate(report, "planets")
+    assert {h["direction"]: h["altitude"] for h in report["horizon"]["hills"]}["E"] > 60
+
+
+def test_planets_command(capsys, cache):
     assert main([*COORDINATES, "--json", "--planets", "2027"], open_url=fails) == 0
     report = json.loads(capsys.readouterr().out)
     validate(report, "planets")
     assert report["year"] == 2027
+    assert report["horizon"]["status"] == "unavailable"
 
 
 def test_json_mode_keeps_errors_off_stdout(capsys):

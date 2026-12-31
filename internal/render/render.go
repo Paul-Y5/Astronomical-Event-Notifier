@@ -67,6 +67,7 @@ func Night(w io.Writer, r *nightsky.NightReport, near []neo.Asteroid, neoErr err
 		moon += ", sets " + in(*r.Moon.Sets, clockFormat)
 	}
 	fmt.Fprintf(w, "  %s\n", moon)
+	fmt.Fprintf(w, "  %s\n", hills(r.Horizon))
 
 	type event struct {
 		at   time.Time
@@ -111,13 +112,31 @@ func Planets(w io.Writer, r *nightsky.PlanetsReport) {
 		if p.Opposition != nil {
 			opposition = "opposition " + p.Opposition.In(zone).Format(dayFormat)
 		}
-		best := "never high enough in a dark sky"
+		best := "never clears the horizon in a dark sky"
 		if p.Best != nil {
 			best = fmt.Sprintf("best %s, %d° high, %s, %s",
 				p.Best.At.In(zone).Format("_"+momentFormat), p.Best.Altitude, p.Best.Direction, p.Instrument)
 		}
 		fmt.Fprintf(w, "  %-8s %-17s  %s\n", p.Name, opposition, best)
 	}
+	fmt.Fprintln(w, hills(r.Horizon))
+}
+
+// hills lists the directions where the terrain hides part of the sky.
+func hills(h nightsky.Horizon) string {
+	if !h.Available() {
+		return fmt.Sprintf("Hills: not considered (%s)", deref(h.Reason))
+	}
+	var high []string
+	for _, hill := range h.Hills {
+		if hill.Altitude > 0 {
+			high = append(high, fmt.Sprintf("%s %d°", hill.Direction, hill.Altitude))
+		}
+	}
+	if len(high) == 0 {
+		return "Hills: none in the way"
+	}
+	return "Hills: " + strings.Join(high, ", ")
 }
 
 // History writes past alerts, in the computer's time zone.
