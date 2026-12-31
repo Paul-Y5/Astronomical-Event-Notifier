@@ -83,3 +83,21 @@ def test_the_hour_repeated_when_clocks_change_counts():
     verdict = judge(night, Clouds(hours))
     assert verdict.value == "good"
     assert verdict.reasons[0].startswith("2h00")
+
+
+def test_only_what_is_left_of_the_night_counts():
+    # clear until about 00:30, overcast afterwards; at 23:00 there are 90 minutes left
+    night, clouds = make_night(9, 9, 0), make_clouds(0, 0, 0, 0, 0, 100, 100, 100, 100, 100)
+    since = START + timedelta(hours=3)
+    verdict = judge(night, clouds, since)
+    assert verdict.value == "fair"
+    assert verdict.best_period.start == since
+    assert "left" in verdict.reasons[0]
+    assert judge(night, clouds, START + timedelta(hours=6)).value == "poor"
+    assert judge(night, clouds, START - timedelta(hours=1)) == judge(night, clouds)
+
+
+def test_after_the_last_darkness_it_is_too_late():
+    for clouds in (make_clouds(*[0] * 8), NO_FORECAST):
+        verdict = judge(make_night(6, 6, 0), clouds, START + timedelta(hours=7))
+        assert (verdict.value, verdict.best_period) == ("poor", None)

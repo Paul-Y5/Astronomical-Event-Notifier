@@ -11,6 +11,7 @@ from nightsky.clouds import Clouds, fetch_clouds
 from nightsky.iss import ISSUnavailable, visible_passes
 from nightsky.night import night_bounds
 from nightsky.report import night_report, planets_report
+from nightsky.verdict import judge
 
 CONTRACT = Path(__file__).parents[2] / "contract"
 NOW = datetime(2026, 12, 31, 15, tzinfo=UTC)
@@ -143,3 +144,17 @@ def test_flags_that_do_not_go_together(arguments):
     with pytest.raises(SystemExit) as stopped:
         main(arguments, open_url=fails)
     assert stopped.value.code == 2
+
+
+def test_the_verdict_starts_from_now_only_for_tonight(monkeypatch, capsys, cache):
+    seen = []
+
+    def spy(night, clouds, since=None):
+        seen.append(since)
+        return judge(night, clouds, since)
+
+    monkeypatch.setattr("nightsky.report.judge", spy)
+    main([*COORDINATES, "--json", "--offline"], open_url=fails)
+    main([*COORDINATES, "--json", "--offline", "--date", "2026-12-31"], open_url=fails)
+    assert abs(datetime.now(UTC) - seen[0]) < timedelta(minutes=5)
+    assert seen[1] is None

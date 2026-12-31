@@ -22,9 +22,13 @@ class Verdict:
     reasons: list[str]
 
 
-def judge(night: Night, clouds: Clouds) -> Verdict:
+def judge(night: Night, clouds: Clouds, since: datetime | None = None) -> Verdict:
+    """The verdict for the whole night or, given since, for what is left of it."""
     if not night.darkness:
         return Verdict("poor", None, ["It never gets fully dark."])
+    darkness = _remaining(night.darkness, since)
+    if not darkness:
+        return Verdict("poor", None, ["It is no longer fully dark."])
     if not clouds.available:
         return Verdict("unknown", None, [f"Clouds are unknown: {clouds.reason}."])
 
@@ -38,8 +42,8 @@ def judge(night: Night, clouds: Clouds) -> Verdict:
 
         return check
 
-    clear = _longest(night.darkness, usable(CLEAR_PERCENT))
-    hazy = _longest(night.darkness, usable(CLOUDY_PERCENT))
+    clear = _longest(darkness, usable(CLEAR_PERCENT))
+    hazy = _longest(darkness, usable(CLOUDY_PERCENT))
     if _hours(clear) >= GOOD_HOURS:
         value, best = "good", clear
     elif _hours(hazy) >= GOOD_HOURS:
@@ -48,7 +52,18 @@ def judge(night: Night, clouds: Clouds) -> Verdict:
         value, best = "fair", clear
     else:
         value, best = "poor", clear
-    return Verdict(value, best, _reasons(night, clouds, best, faint_moon))
+    left = darkness != night.darkness
+    return Verdict(value, best, _reasons(night, clouds, best, faint_moon, left))
+
+
+def _remaining(darkness: list[Interval], since: datetime | None) -> list[Interval]:
+    if since is None:
+        return darkness
+    return [
+        Interval(since.astimezone(i.start.tzinfo), i.end) if i.start < since else i
+        for i in darkness
+        if since < i.end
+    ]
 
 
 def _longest(darkness: list[Interval], usable: Callable[[datetime], bool]) -> Interval | None:
@@ -75,7 +90,9 @@ def _hours(period: Interval | None) -> float:
     return (period.end.timestamp() - period.start.timestamp()) / 3600 if period else 0
 
 
-def _reasons(night: Night, clouds: Clouds, best: Interval | None, faint_moon: bool) -> list[str]:
+def _reasons(
+    night: Night, clouds: Clouds, best: Interval | None, faint_moon: bool, left: bool
+) -> list[str]:
     period = best or Interval(night.darkness[0].start, night.darkness[-1].end)
     percents = [h.percent for h in clouds.hourly if period.start <= h.at <= period.end]
     percents = percents or [clouds.at(period.start)]
@@ -84,9 +101,11 @@ def _reasons(night: Night, clouds: Clouds, best: Interval | None, faint_moon: bo
     when = "in the best period" if best else "during the night"
     if best:
         minutes = round(_hours(best) * 60)
-        reasons = [f"{minutes // 60}h{minutes % 60:02} of usable dark sky."]
+        reasons = [
+            f"{minutes // 60}h{minutes % 60:02} of usable dark sky{' left' if left else ''}."
+        ]
     else:
-        reasons = ["No usable dark sky."]
+        reasons = [f"No usable dark sky{' left' if left else ''}."]
     reasons.append(f"Clouds {amount} {when}.")
     if faint_moon:
         reasons.append(f"The Moon is only {night.moon.illumination}% lit.")

@@ -5,6 +5,7 @@ It is approximate (city level) and wrong behind a VPN. In ZE the phone's GPS sho
 """
 
 import json
+from http.client import HTTPException
 from urllib.request import urlopen
 
 from nightsky.night import Location
@@ -22,5 +23,5 @@ def location_from_ip(open_url=urlopen) -> Location:
             data = json.load(response)
         latitude, longitude = (float(v) for v in data["loc"].split(","))
         return Location(latitude, longitude, data["timezone"], data.get("city"), approximate=True)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as error:
         raise LocationUnavailable("could not get the current location") from error

@@ -1,6 +1,7 @@
 import io
 import json
 from datetime import datetime, timedelta
+from http.client import IncompleteRead
 from urllib.error import URLError
 from zoneinfo import ZoneInfo
 
@@ -23,6 +24,16 @@ def replies(body):
 
 def fails(url, timeout):
     raise URLError("no network")
+
+
+def cut_short(url, timeout):
+    """A reply whose connection drops before the end."""
+
+    class Reply(io.BytesIO):
+        def read(self, *_):
+            raise IncompleteRead(b"{")
+
+    return Reply()
 
 
 def forecast(values, first="2026-12-31T00:00"):

@@ -8,6 +8,7 @@ import json
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
@@ -55,7 +56,7 @@ def load_elements(now: datetime, cache: Path, open_url=urlopen, offline: bool = 
         with open_url(SERVICE, timeout=10) as response:
             elements = json.load(response)[0]
         _epoch(elements)
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+    except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError) as error:
         if cached:
             return cached
         raise ISSUnavailable("ISS orbital data could not be downloaded") from error

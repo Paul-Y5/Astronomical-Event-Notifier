@@ -6,6 +6,7 @@ A forecast with gaps is treated as no forecast: a missing hour must never look l
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -58,7 +59,7 @@ def fetch_clouds(location: Location, night: Interval, open_url=urlopen) -> Cloud
             datetime.fromisoformat(time).replace(tzinfo=UTC): percent
             for time, percent in zip(hourly["time"], hourly["cloud_cover"], strict=True)
         }
-    except OSError as error:
+    except (OSError, HTTPException) as error:
         return Clouds([], f"no cloud forecast for this night ({error})")
     except (ValueError, KeyError, TypeError, AttributeError):
         return Clouds([], "the cloud forecast could not be read")

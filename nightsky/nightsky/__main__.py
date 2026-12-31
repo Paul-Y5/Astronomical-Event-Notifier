@@ -77,7 +77,8 @@ def _full_report(location: Location, moment: datetime, now: datetime, open_url, 
         iss = visible_passes(location, bounds, elements)
     except ISSUnavailable as error:
         iss = error
-    report = night_report(location, moment, clouds, iss)
+    since = now if moment == now else None  # with --date, judge the whole night
+    report = night_report(location, moment, clouds, iss, since)
     return {**report, "generated_at": now.astimezone(UTC).isoformat(timespec="seconds")}
 
 

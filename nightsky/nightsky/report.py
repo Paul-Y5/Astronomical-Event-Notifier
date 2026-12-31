@@ -12,10 +12,15 @@ SCHEMA_VERSION = 1
 
 
 def night_report(
-    location: Location, now: datetime, clouds: Clouds, iss: list[Pass] | ISSUnavailable
+    location: Location,
+    now: datetime,
+    clouds: Clouds,
+    iss: list[Pass] | ISSUnavailable,
+    since: datetime | None = None,
 ) -> dict:
+    """The night at now. With since, the verdict ignores what came before it."""
     bounds, night = night_bounds(location, now), compute_night(location, now)
-    verdict = judge(night, clouds)
+    verdict = judge(night, clouds, since)
     missing = isinstance(iss, ISSUnavailable)
     return {
         "schema_version": SCHEMA_VERSION,

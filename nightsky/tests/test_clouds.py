@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from urllib.error import HTTPError
 
 import pytest
-from helpers import AVEIRO, at, fails, forecast, replies
+from helpers import AVEIRO, at, cut_short, fails, forecast, replies
 
 from nightsky.clouds import fetch_clouds
 from nightsky.night import Interval, Location
@@ -44,6 +44,7 @@ def test_sends_rounded_coordinates_over_https():
     "open_url",
     [
         fails,
+        cut_short,
         out_of_range,
         replies("not json"),
         replies({}),

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from helpers import AVEIRO, at, fails, replies
+from helpers import AVEIRO, at, cut_short, fails, replies
 
 from nightsky.iss import ISSUnavailable, compass, load_elements, visible_passes
 from nightsky.night import night_bounds
@@ -107,7 +107,7 @@ def test_old_cache_is_better_than_nothing(cache):
     assert load_elements(NOW, cache, Service(fails)) == OLDER
 
 
-@pytest.mark.parametrize("open_url", [fails, replies("No GP data found"), replies([])])
+@pytest.mark.parametrize("open_url", [fails, cut_short, replies("No GP data found"), replies([])])
 def test_without_elements_it_says_so_and_caches_nothing(cache, open_url):
     with pytest.raises(ISSUnavailable):
         load_elements(NOW, cache, open_url)

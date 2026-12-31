@@ -3,6 +3,7 @@ import json
 from urllib.error import URLError
 
 import pytest
+from helpers import cut_short
 
 from nightsky.__main__ import main
 from nightsky.location import LocationUnavailable, location_from_ip
@@ -42,6 +43,7 @@ def test_request_goes_over_https():
     "open_url",
     [
         fails,
+        cut_short,
         replies("this is not json"),
         replies({"bogon": True}),
         replies({**COIMBRA, "loc": "here"}),
