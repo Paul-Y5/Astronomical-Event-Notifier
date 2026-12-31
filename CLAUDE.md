@@ -39,7 +39,7 @@ Alerts are published at every tick until recorded, so the dispatcher must stay i
 | `internal/render` | Terminal text |
 | `internal/store`, `notifier`, `platform/bus`, `platform/clock` | Ports and their implementations |
 | `internal/observation`, `detection`, `pipeline` | Camera prototype, not used by any command |
-| `nightsky/nightsky` | `night`, `clouds`, `verdict`, `iss`, `planets`, `horizon`, `report` |
+| `nightsky/nightsky` | `night`, `clouds`, `verdict`, `iss`, `planets`, `horizon`, `brightness`, `report` |
 | `contract/` | JSON Schemas and samples, tested from both languages |
 
 ## Rules
@@ -49,5 +49,6 @@ Alerts are published at every tick until recorded, so the dispatcher must stay i
 - **Adding an alert:** add a kind, its rule and its `Tolerance` in `internal/rules`.
 - Never add a default location, and never treat missing data as good news.
 - Hills limit what can be seen, never how dark the sky is. Say so when they are not considered.
+- Never turn the light pollution atlas into a Bortle class: its author asks not to.
 - Do time arithmetic in UTC in Python: adding to local times is wrong when clocks change.
 - Tests never use the network. Clocks and HTTP are replaced.

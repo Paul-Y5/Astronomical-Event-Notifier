@@ -3,7 +3,7 @@
   "title": "Night report, printed by nightsky --json",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "generated_at", "night_of", "night", "location", "sun", "darkness", "moon", "moonless", "clouds", "verdict", "iss", "horizon", "showers"],
+  "required": ["schema_version", "generated_at", "night_of", "night", "location", "sun", "darkness", "moon", "moonless", "clouds", "verdict", "iss", "horizon", "sky_brightness", "showers"],
   "properties": {
     "schema_version": {"const": 1},
     "generated_at": {"$ref": "#/$defs/time"},
@@ -100,6 +100,17 @@
             "properties": {"direction": {"$ref": "#/$defs/direction"}, "altitude": {"$ref": "#/$defs/altitude"}}
           }
         }
+      }
+    },
+    "sky_brightness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason", "magnitude", "description"],
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "reason": {"type": ["string", "null"]},
+        "magnitude": {"description": "Per square arcsecond, straight up; higher is darker", "type": ["number", "null"]},
+        "description": {"type": ["string", "null"]}
       }
     },
     "showers": {

@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
+from nightsky.brightness import BrightnessUnavailable, load_brightness
 from nightsky.clouds import Clouds, fetch_clouds
 from nightsky.horizon import FLAT, HorizonUnavailable, load_horizon
 from nightsky.iss import ISSUnavailable, load_elements, visible_passes
@@ -91,8 +92,12 @@ def _full_report(location: Location, moment: datetime, now: datetime, open_url, 
         iss = visible_passes(location, bounds, elements, known)
     except ISSUnavailable as error:
         iss = error
+    try:
+        brightness = load_brightness(location, _cache(), open_url, offline)
+    except BrightnessUnavailable as error:
+        brightness = error
     since = now if moment == now else None  # with --date, judge the whole night
-    report = night_report(location, moment, clouds, iss, horizon, since)
+    report = night_report(location, moment, clouds, iss, horizon, brightness, since)
     return {**report, "generated_at": now.astimezone(UTC).isoformat(timespec="seconds")}
 
 

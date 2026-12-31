@@ -1,3 +1,4 @@
+import gzip
 import io
 import json
 from datetime import datetime, timedelta
@@ -77,3 +78,13 @@ def hill(location, east_km=0, north_km=0, height=1000, radius_km=2, ground=100):
         return np.where(np.hypot(east, north) < radius_km, height, ground)
 
     return elevation
+
+
+def light_map(steps):
+    """A tile of the light pollution atlas: steps(rows, columns) gives its compressed values."""
+    rows, columns = np.meshgrid(np.arange(600), np.arange(600), indexing="ij")
+    values = np.broadcast_to(steps(rows, columns), (600, 600)).astype(int)
+    changes = np.diff(values, axis=1, prepend=np.concatenate([[0], values[:-1, 0]])[:, None])
+    data = bytes([values[0, 0] // 128, values[0, 0] % 128])
+    data += changes.astype(np.int8).tobytes()[1:]
+    return lambda url, timeout: io.BytesIO(gzip.compress(data))

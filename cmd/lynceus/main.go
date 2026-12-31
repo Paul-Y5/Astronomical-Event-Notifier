@@ -84,6 +84,15 @@ func tonight(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		options.Date = value
 		return nil
 	})
+	var bortle int
+	flags.Func("bortle", "Bortle `class` of the place, 1 to 9, if you know it", func(value string) error {
+		class, err := strconv.Atoi(value)
+		if err != nil || class < 1 || class > 9 {
+			return errors.New("use a number from 1 to 9")
+		}
+		bortle = class
+		return nil
+	})
 	if code, ok := parse(flags, options, args); !ok {
 		return code
 	}
@@ -108,7 +117,7 @@ func tonight(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	}
-	render.Night(stdout, report, near, neoErr)
+	render.Night(stdout, report, near, neoErr, bortle)
 	return exitOK
 }
 

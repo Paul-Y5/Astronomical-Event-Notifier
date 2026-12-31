@@ -44,7 +44,7 @@ func golden(t *testing.T, name, got string) {
 
 func text(report *nightsky.NightReport, near []neo.Asteroid, err error) string {
 	var out bytes.Buffer
-	Night(&out, report, near, err)
+	Night(&out, report, near, err, 0)
 	return out.String()
 }
 
@@ -63,6 +63,26 @@ func TestPlanetThatIsNeverSeen(t *testing.T) {
 	Planets(&out, &nightsky.PlanetsReport{Planets: []nightsky.Planet{{Name: "Mercury"}}})
 	if !strings.Contains(out.String(), "never clears the horizon in a dark sky") {
 		t.Errorf("got %q", out.String())
+	}
+}
+
+func TestSkyBrightness(t *testing.T) {
+	report := night(t)
+	var out bytes.Buffer
+	Night(&out, report, nil, nil, 4)
+	if want := "Sky brightness: 20.8 mag/arcsec² straight up, rural sky; Bortle 4, given by you\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("missing %q in:\n%s", want, out.String())
+	}
+
+	reason := "the atlas could not be downloaded"
+	report.SkyBrightness = nightsky.SkyBrightness{Status: "unavailable", Reason: &reason}
+	out.Reset()
+	Night(&out, report, nil, nil, 4)
+	if want := "Sky brightness: unavailable (the atlas could not be downloaded); Bortle 4, given by you\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("missing %q in:\n%s", want, out.String())
+	}
+	if strings.Contains(text(report, nil, nil), "Bortle") {
+		t.Error("mentions a Bortle class that nobody gave")
 	}
 }
 

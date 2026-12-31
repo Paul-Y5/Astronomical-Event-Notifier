@@ -38,20 +38,21 @@ func (l Location) Zone() *time.Location {
 
 // NightReport describes one night, from solar noon to solar noon.
 type NightReport struct {
-	SchemaVersion int        `json:"schema_version"`
-	GeneratedAt   time.Time  `json:"generated_at"`
-	NightOf       string     `json:"night_of"`
-	Night         Interval   `json:"night"`
-	Location      Location   `json:"location"`
-	Sun           Sun        `json:"sun"`
-	Darkness      []Interval `json:"darkness"`
-	Moon          Moon       `json:"moon"`
-	Moonless      []Interval `json:"moonless"`
-	Clouds        Clouds     `json:"clouds"`
-	Verdict       Verdict    `json:"verdict"`
-	ISS           ISS        `json:"iss"`
-	Horizon       Horizon    `json:"horizon"`
-	Showers       []Shower   `json:"showers"`
+	SchemaVersion int           `json:"schema_version"`
+	GeneratedAt   time.Time     `json:"generated_at"`
+	NightOf       string        `json:"night_of"`
+	Night         Interval      `json:"night"`
+	Location      Location      `json:"location"`
+	Sun           Sun           `json:"sun"`
+	Darkness      []Interval    `json:"darkness"`
+	Moon          Moon          `json:"moon"`
+	Moonless      []Interval    `json:"moonless"`
+	Clouds        Clouds        `json:"clouds"`
+	Verdict       Verdict       `json:"verdict"`
+	ISS           ISS           `json:"iss"`
+	Horizon       Horizon       `json:"horizon"`
+	SkyBrightness SkyBrightness `json:"sky_brightness"`
+	Showers       []Shower      `json:"showers"`
 }
 
 // Sun holds sunset and sunrise; nil when they do not happen.
@@ -125,6 +126,15 @@ func (h Horizon) Available() bool { return h.Status == "ok" }
 type Hill struct {
 	Direction string `json:"direction"`
 	Altitude  int    `json:"altitude"`
+}
+
+// SkyBrightness is how bright the sky is straight up, by the light pollution
+// atlas, in magnitudes per square arcsecond. Higher is darker.
+type SkyBrightness struct {
+	Status      string   `json:"status"`
+	Reason      *string  `json:"reason"`
+	Magnitude   *float64 `json:"magnitude"`
+	Description *string  `json:"description"`
 }
 
 // Shower is a meteor shower active during the night.
